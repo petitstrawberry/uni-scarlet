@@ -79,3 +79,37 @@ jobs:
           cargo scarlet build --project projects/${{ matrix.project }} --release
           cargo scarlet run --project projects/${{ matrix.project }} --release
         '
+
+  # The same images built by Nix alone (nix/images.nix), against the pinned
+  # kernel.
+  nix:
+    name: ${{ matrix.package }} (nix)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - aarch64-qemu-virt-unikernel-hello-nolibc
+          - riscv64-qemu-virt-unikernel-hello-nolibc
+          - aarch64-qemu-virt-unikernel-hello-checks
+          - riscv64-qemu-virt-unikernel-hello-checks
+          - aarch64-qemu-virt-unikernel-httpd
+          - aarch64-qemu-virt-unikernel-sqlite
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: cachix/install-nix-action@v31
+      with:
+        github_access_token: ${{ secrets.GITHUB_TOKEN }}
+        extra_nix_config: |
+          accept-flake-config = true
+          extra-substituters = https://scarlet-rust-toolchain.cachix.org
+          extra-trusted-public-keys = scarlet-rust-toolchain.cachix.org-1:p+coBExi0nNTIvWF/oM9H9/1/GhwFtqGZ2Vs+4pYl6o=
+
+    - name: Build
+      run: nix build -L .#${{ matrix.package }}
+
+    - name: Run
+      env:
+        SCARLET_UNIKERNEL_TIMEOUT: "120"
+      run: nix run .#${{ matrix.package }}

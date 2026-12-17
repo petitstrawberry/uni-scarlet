@@ -1,5 +1,5 @@
 {
-  description = "uni-scarlet: Linux apps as unikernels on the Scarlet kernel";
+  description = "uni-scarlet: unikernels built from the Scarlet kernel";
 
   nixConfig = {
     extra-substituters = [ "https://scarlet-rust-toolchain.cachix.org" ];
@@ -34,7 +34,7 @@
       ];
       forAllSystems = f: nixpkgs.lib.genAttrs supportedSystems (system: f system);
 
-      mkShell =
+      mkSystem =
         system:
         let
           pkgs = import nixpkgs { inherit system; };
@@ -66,47 +66,59 @@
             url = "https://sqlite.org/2026/sqlite-autoconf-3530300.tar.gz";
             hash = "sha256-yRfX2xZkjslfcUl0rOXl3PRrfccOJmAKChAqMUESXbA=";
           };
+
+          # The projects built by Nix: `nix build .#<project>`, `nix run .#<project>`.
+          images = import ./nix/images.nix {
+            inherit pkgs scarlet-sdk musl-tarball sqlite-tarball;
+            rustNix = scarlet-rust-toolchain;
+            sdk = cargo-scarlet;
+          };
         in
-        pkgs.mkShell {
-          packages = [
-            rustToolchain
-            cargo-scarlet
+        {
+          inherit images;
+          devShell = pkgs.mkShell {
+            packages = [
+              rustToolchain
+              cargo-scarlet
 
-            # musl and the applications are C, built with clang for the
-            # kernel's targets.
-            pkgs.llvmPackages.clang-unwrapped
-            pkgs.llvmPackages.llvm
-            pkgs.lld
-            pkgs.gnumake
-            pkgs.gawk
-            pkgs.gnused
-            pkgs.gnutar
-            pkgs.gzip
-            pkgs.patch
+              # musl and the applications are C, built with clang for the
+              # kernel's targets.
+              pkgs.llvmPackages.clang-unwrapped
+              pkgs.llvmPackages.llvm
+              pkgs.lld
+              pkgs.gnumake
+              pkgs.gawk
+              pkgs.gnused
+              pkgs.gnutar
+              pkgs.gzip
+              pkgs.patch
 
-            # Running the images: tools/run.sh of each project.
-            pkgs.qemu
-            pkgs.coreutils
-            pkgs.cpio
-            pkgs.e2fsprogs
-            pkgs.curl
-            pkgs.git
-            pkgs.python3
-          ];
-          # The Nix clang wrapper adds hardening flags the bare-metal targets
-          # do not support; the unwrapped clang above is used instead.
-          hardeningDisable = [ "all" ];
-          CARGO_NET_GIT_FETCH_WITH_CLI = "true";
-          SCARLET_MUSL_TARBALL = "${musl-tarball}";
-          SCARLET_SQLITE_TARBALL = "${sqlite-tarball}";
-          shellHook = ''
-            export PATH="${rustToolchain}/bin:$PATH"
-          '';
+              # Running the images: tools/run.sh of each project.
+              pkgs.qemu
+              pkgs.coreutils
+              pkgs.cpio
+              pkgs.e2fsprogs
+              pkgs.curl
+              pkgs.git
+              pkgs.python3
+            ];
+            # The Nix clang wrapper adds hardening flags the bare-metal targets
+            # do not support; the unwrapped clang above is used instead.
+            hardeningDisable = [ "all" ];
+            CARGO_NET_GIT_FETCH_WITH_CLI = "true";
+            SCARLET_MUSL_TARBALL = "${musl-tarball}";
+            SCARLET_SQLITE_TARBALL = "${sqlite-tarball}";
+            shellHook = ''
+              export PATH="${rustToolchain}/bin:$PATH"
+            '';
+          };
         };
     in
     {
       devShells = forAllSystems (system: {
-        default = mkShell system;
+        default = (mkSystem system).devShell;
       });
+      packages = forAllSystems (system: (mkSystem system).images.packages);
+      apps = forAllSystems (system: (mkSystem system).images.apps);
     };
 }
