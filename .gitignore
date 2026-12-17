@@ -1,0 +1,9 @@
+# cargo scarlet
+.scarlet/
+.scarlet-operation.lock
+scarlet.local.toml
+
+# Build output
+target/
+result
+result-*

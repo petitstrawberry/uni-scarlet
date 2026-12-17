@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  # Scarlet's dev branch moves on its own. Building against it daily shows
+  # when a kernel change breaks the projects, before the pin is moved.
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  projects:
+    name: ${{ matrix.name }} (${{ matrix.kernel }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Pull requests are checked against the pinned kernel only.
+        kernel: ${{ github.event_name == 'pull_request' && fromJSON('["pinned"]') || fromJSON('["pinned", "scarlet-dev"]') }}
+        name:
+          - aarch64-hello-nolibc
+          - riscv64-hello-nolibc
+          - aarch64-hello
+          - riscv64-hello
+          - aarch64-httpd
+          - aarch64-sqlite
+        include:
+          - name: aarch64-hello-nolibc
+            project: aarch64-qemu-virt-unikernel-hello-nolibc
+          - name: riscv64-hello-nolibc
+            project: riscv64-qemu-virt-unikernel-hello-nolibc
+          - name: aarch64-hello
+            project: aarch64-qemu-virt-unikernel-hello
+            env: HELLO_CHECKS=1 HELLO_FILES=1 HELLO_SOCKETS=1
+          - name: riscv64-hello
+            project: riscv64-qemu-virt-unikernel-hello
+            env: HELLO_CHECKS=1 HELLO_FILES=1 HELLO_SOCKETS=1 HELLO_THREADS=1
+          - name: aarch64-httpd
+            project: aarch64-qemu-virt-unikernel-httpd
+          - name: aarch64-sqlite
+            project: aarch64-qemu-virt-unikernel-sqlite
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Check out Scarlet dev
+      if: matrix.kernel == 'scarlet-dev'
+      uses: actions/checkout@v4
+      with:
+        repository: petitstrawberry/Scarlet
+        ref: dev
+        path: scarlet
+
+    - name: Use the Scarlet dev kernel
+      if: matrix.kernel == 'scarlet-dev'
+      run: |
+        sed -i 's|^source = .*|source = { path = "../../scarlet/kernel" }|' projects/${{ matrix.project }}/scarlet.toml
+        grep -n '^source' projects/${{ matrix.project }}/scarlet.toml
+
+    - uses: cachix/install-nix-action@v31
+      with:
+        github_access_token: ${{ secrets.GITHUB_TOKEN }}
+        extra_nix_config: |
+          accept-flake-config = true
+          extra-substituters = https://scarlet-rust-toolchain.cachix.org
+          extra-trusted-public-keys = scarlet-rust-toolchain.cachix.org-1:p+coBExi0nNTIvWF/oM9H9/1/GhwFtqGZ2Vs+4pYl6o=
+
+    - name: Build and run
+      env:
+        SCARLET_UNIKERNEL_TIMEOUT: "120"
+      run: |
+        nix develop .#default --command sh -euc '
+          export ${{ matrix.env || 'SCARLET_CI=1' }}
+          cargo scarlet build --project projects/${{ matrix.project }} --release
+          cargo scarlet run --project projects/${{ matrix.project }} --release
+        '
