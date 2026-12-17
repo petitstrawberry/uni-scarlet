@@ -1,0 +1,77 @@
+<p align="center">
+  <img src="assets/logo.svg" alt="uni-scarlet" width="200">
+</p>
+
+# uni-scarlet
+
+Linux apps from unmodified source, linked with only the
+[Scarlet](https://github.com/petitstrawberry/Scarlet) kernel parts they use.
+
+An application is built against musl and linked with the Scarlet kernel into
+one bootable image. Its system calls are direct calls of the kernel's Linux
+handlers, so the link leaves out every handler, and every kernel component,
+the application does not reach. `cargo scarlet` reads what the image links
+and adds the scheduler, files, the network and local sockets when the
+application uses them.
+
+Existing binaries are not loaded: an application is rebuilt from source.
+
+## Projects
+
+| Project | Application | Image |
+| --- | --- | --- |
+| [aarch64 hello (no libc)](projects/aarch64-qemu-virt-unikernel-hello-nolibc) | C calling the kernel entries directly | 396 KB |
+| [riscv64 hello (no libc)](projects/riscv64-qemu-virt-unikernel-hello-nolibc) | the same on RISC-V | 293 KB |
+| [aarch64 hello](projects/aarch64-qemu-virt-unikernel-hello) | C on musl, with optional checks of files, sockets and signals | 1.1 MB with files and sockets |
+| [riscv64 hello](projects/riscv64-qemu-virt-unikernel-hello) | the same on RISC-V, with threads | 1.9 MB with files, sockets and threads |
+| [aarch64 httpd](projects/aarch64-qemu-virt-unikernel-httpd) | an HTTP server on virtio-net, logging to an ext2 disk | 1.2 MB |
+| [aarch64 SQLite](projects/aarch64-qemu-virt-unikernel-sqlite) | the SQLite amalgamation, built unmodified, in memory | 1.1 MB |
+
+All run on QEMU's `virt` machine. Sizes are of the stripped release image.
+
+## Build and run
+
+The dev shell has the toolchain, `cargo scarlet`, QEMU, and the musl and
+SQLite sources:
+
+```sh
+nix develop
+cargo scarlet build --project projects/aarch64-qemu-virt-unikernel-httpd --release
+cargo scarlet run --project projects/aarch64-qemu-virt-unikernel-httpd --release
+```
+
+The run exits with the application's exit status. Each project's README says
+what it does and which environment variables change it.
+
+## The kernel
+
+Each project's `scarlet.toml` pins the Scarlet revision it is built with:
+
+```toml
+[bsp.kernel]
+source = { git = "https://github.com/petitstrawberry/Scarlet", rev = "..." }
+```
+
+To work on the kernel at the same time, point `source` at a checkout instead,
+for example `source = { path = "../../../Scarlet/kernel" }`, and do not commit
+that change. The kernel's side, its components and the boot command line, is
+described in Scarlet's
+[`docs/kernel/unikernel.md`](https://github.com/petitstrawberry/Scarlet/blob/dev/docs/kernel/unikernel.md).
+
+CI builds and runs every project with the pinned kernel, and every day with
+Scarlet's `dev` branch, so a kernel change that breaks a project shows before
+the pin moves. To move the pin, change `rev` in each `scarlet.toml`, rebuild,
+and commit the updated `scarlet.lock` and `bsp/Cargo.lock` files.
+
+## Layout
+
+- `projects/`: one directory per image: its board support (`bsp/`), runner
+  (`tools/run.sh`) and files.
+- `shim/`: what the applications are built with: the kernel entries for C
+  (`c/`), musl turned to call them (`musl/`), the HTTP server (`net/`) and the
+  SQLite build (`sqlite/`).
+- `targets/`: the Rust target specifications of the kernel's boot targets.
+
+## License
+
+[MIT](LICENSE)
