@@ -7,3 +7,5 @@ scarlet.local.toml
 target/
 result
 result-*
+
+.direnv/
