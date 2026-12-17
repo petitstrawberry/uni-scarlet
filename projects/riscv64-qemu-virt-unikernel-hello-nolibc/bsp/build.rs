@@ -6,7 +6,12 @@ use std::process::Command;
 fn main() {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    let shim = manifest.join("../../../shim/c");
+    // Where the shim is when the BSP is built away from this repository,
+    // as the Nix build does.
+    let shim = std::env::var_os("UNI_SCARLET_SHIM")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| manifest.join("../../../shim")).join("c");
+    println!("cargo:rerun-if-env-changed=UNI_SCARLET_SHIM");
     let cc = std::env::var("TARGET_CC").unwrap_or_else(|_| "clang".into());
 
     let source = shim.join("hello.c");

@@ -43,6 +43,26 @@ cargo scarlet run --project projects/aarch64-qemu-virt-unikernel-httpd --release
 The run exits with the application's exit status. Each project's README says
 what it does and which environment variables change it.
 
+### With Nix only
+
+Each project also builds as a Nix package, so its build tree stays in the Nix
+sandbox and the image in the store, shared by every checkout, instead of in
+the project's `.scarlet/` and `bsp/target/`:
+
+```sh
+nix build .#aarch64-qemu-virt-unikernel-httpd   # result/kernel.elf
+nix run .#aarch64-qemu-virt-unikernel-httpd
+```
+
+The packages are named after the projects. `aarch64-qemu-virt-unikernel-hello-checks`
+and `riscv64-qemu-virt-unikernel-hello-checks` are the hello images with every
+check on. The kernel is the Scarlet revision `scarlet.toml` pins, and the
+crates come from `bsp/Cargo.lock`, so neither needs a hash in Nix.
+
+`cargo scarlet build` adds the kernel features an image links by itself; the
+Nix build only reports one that is missing, and `nix/images.nix` names them
+for each package.
+
 ## The kernel
 
 Each project's `scarlet.toml` pins the Scarlet revision it is built with:
