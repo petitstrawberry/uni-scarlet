@@ -27,6 +27,10 @@ Existing binaries are not loaded: an application is rebuilt from source.
 | [aarch64 httpd](projects/aarch64-qemu-virt-unikernel-httpd) | an HTTP server on virtio-net, logging to an ext2 disk | 1.2 MB |
 | [aarch64 SQLite](projects/aarch64-qemu-virt-unikernel-sqlite) | the SQLite amalgamation, built unmodified, on the file component | 1.1 MB |
 | [aarch64 Redis](projects/aarch64-qemu-virt-unikernel-redis) | Redis 7 servers, built unmodified, on virtio-net | 3.1 MB |
+| [aarch64 Lua](projects/aarch64-qemu-virt-unikernel-lua) | Lua 5.4, built unmodified, running a script from the initramfs | — |
+| [aarch64 nginx](projects/aarch64-qemu-virt-unikernel-nginx) | nginx, built unmodified, single process on virtio-net | — |
+| [aarch64 memcached](projects/aarch64-qemu-virt-unikernel-memcached) | memcached with libevent, built unmodified, on virtio-net | — |
+| [aarch64 Dropbear](projects/aarch64-qemu-virt-unikernel-dropbear) | Dropbear SSH server, built unmodified, on virtio-net | — |
 
 All run on QEMU's `virt` machine. Sizes are of the stripped release image.
 
