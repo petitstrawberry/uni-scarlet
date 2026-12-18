@@ -1,22 +1,8 @@
-# AArch64 QEMU virt unikernel without a C library
+# AArch64 hello (no libc)
 
-A C program without a C library, linked with the Scarlet kernel into one image
-for QEMU `virt`. The program
-([`app/hello.c`](bsp/app/hello.c)) calls the
-kernel's `write` and `exit_group` entries and nothing else, so the image shows
-what the kernel alone needs. The release profile is built for size.
-
-The board setup, the linker script and the runner are those of
-[aarch64-qemu-virt-unikernel-hello](../aarch64-qemu-virt-unikernel-hello/README.md), which links the same kind of image with musl.
-
-## Build and run
-
-From the dev shell (`nix develop`):
+A C program that prints one line through the kernel entries, without a C library.
 
 ```sh
 cargo scarlet build --project projects/aarch64-qemu-virt-unikernel-hello-nolibc --release
 cargo scarlet run --project projects/aarch64-qemu-virt-unikernel-hello-nolibc --release
 ```
-
-`cargo scarlet build` leaves the image without its ELF symbols next to the
-executable, as `scarlet.stripped`.
