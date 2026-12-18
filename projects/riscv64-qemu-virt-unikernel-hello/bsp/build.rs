@@ -1,7 +1,10 @@
 //! Builds musl and this project's C application, and links both with the
 //! kernel. The logic is the shared driver in `shim/build-driver.rs`; this
-//! file only declares what this project is. The program sources are the
-//! AArch64 hello project's, shared through the `@` prefix.
+//! file only declares what this project is. The program sources live in
+//! this project's `app/`: they are copies of the AArch64 hello project's
+//! (the two projects share the checks), kept here because a BSP is built
+//! on its own — cargo-scarlet stages only this directory, so a path that
+//! reaches into a sibling project does not survive staging.
 //!
 //! HELLO_CHECKS replaces hello.c with the checks of the libc API and of
 //! the kernel's entries; HELLO_THREADS, HELLO_FILES and HELLO_SOCKETS add
@@ -18,32 +21,32 @@ fn config() -> Config {
             ("start", "shim/musl/start.c", &[]),
             (
                 "hello",
-                "@../../aarch64-qemu-virt-unikernel-hello/bsp/app/hello.c",
+                "app/hello.c",
                 &["!HELLO_CHECKS|HELLO_THREADS|HELLO_FILES|HELLO_SOCKETS"],
             ),
             (
                 "checks",
-                "@../../aarch64-qemu-virt-unikernel-hello/bsp/app/checks.c",
+                "app/checks.c",
                 &["HELLO_CHECKS|HELLO_THREADS|HELLO_FILES|HELLO_SOCKETS"],
             ),
             (
                 "entries",
-                "@../../aarch64-qemu-virt-unikernel-hello/bsp/app/entries.c",
+                "app/entries.c",
                 &["HELLO_CHECKS|HELLO_THREADS|HELLO_FILES|HELLO_SOCKETS"],
             ),
             (
                 "threads",
-                "@../../aarch64-qemu-virt-unikernel-hello/bsp/app/threads.c",
+                "app/threads.c",
                 &["HELLO_THREADS"],
             ),
             (
                 "files",
-                "@../../aarch64-qemu-virt-unikernel-hello/bsp/app/files.c",
+                "app/files.c",
                 &["HELLO_FILES"],
             ),
             (
                 "sockets",
-                "@../../aarch64-qemu-virt-unikernel-hello/bsp/app/sockets.c",
+                "app/sockets.c",
                 &["HELLO_SOCKETS"],
             ),
         ],
