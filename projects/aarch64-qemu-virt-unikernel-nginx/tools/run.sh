@@ -17,7 +17,11 @@ PORT="${SCARLET_NGINX_PORT:-8080}"
 WORK="$(mktemp -d)"
 trap 'kill "${QEMU:-}" 2>/dev/null || true; rm -rf "$WORK"' EXIT
 llvm-objcopy -O binary "$IMAGE" "$WORK/Image"
-mkdir -p "$WORK/rootfs/www" "$WORK/rootfs/tmp/client_body_temp"
+mkdir -p "$WORK/rootfs/www" "$WORK/rootfs/tmp/client_body_temp" "$WORK/rootfs/etc"
+# nginx runs with uid 0 here, so it looks up the account named by its
+# `user` directive (root, see nginx.conf) in /etc/passwd and /etc/group.
+echo 'root:x:0:0:root:/:/bin/sh' > "$WORK/rootfs/etc/passwd"
+echo 'root:x:0:' > "$WORK/rootfs/etc/group"
 cp "$PROJECT/app/nginx.conf" "$WORK/rootfs/nginx.conf"
 cp "$PROJECT/app/mime.types" "$WORK/rootfs/mime.types"
 cp "$PROJECT/app/www/index.html" "$WORK/rootfs/www/index.html"
