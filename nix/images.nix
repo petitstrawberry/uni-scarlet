@@ -282,14 +282,15 @@ let
       target = "aarch64-unknown-none-elf-linux-boot";
       features = [
         "unikernel-fs"
+        "unikernel-local-sockets"
         "unikernel-network"
-        "unikernel-scheduler"
       ];
     };
     aarch64-qemu-virt-unikernel-memcached = {
       target = "aarch64-unknown-none-elf-linux-boot";
       features = [
         "unikernel-fs"
+        "unikernel-local-sockets"
         "unikernel-network"
         "unikernel-scheduler"
       ];
@@ -299,7 +300,6 @@ let
       features = [
         "unikernel-fs"
         "unikernel-network"
-        "unikernel-scheduler"
       ];
     };
   };
