@@ -223,12 +223,13 @@ chmod +x "$out/test-cc"
 # - NGX_HAVE_LEVEL1_DCACHE_LINESIZE: musl's unistd.h has no
 #   _SC_LEVEL1_DCACHE_LINESIZE; NGX_CPU_CACHE_LINE is the fallback.
 cfg=objs/ngx_auto_config.h
-sed -i \
+# Not `sed -i`: that is GNU-only, and the dev shell on macOS has BSD sed.
+sed \
     -e 's|^#define NGX_HAVE_STRERRORDESC_NP.*|/* no strerrordesc_np() in musl; see build-nginx.sh */|' \
     -e 's|^#define NGX_HAVE_CAPABILITIES.*|/* no linux/capability.h in musl; see build-nginx.sh */|' \
     -e 's|^#define NGX_HAVE_BPF.*|/* no linux/bpf.h needed (no QUIC); see build-nginx.sh */|' \
     -e 's|^#define NGX_HAVE_LEVEL1_DCACHE_LINESIZE.*|/* no _SC_LEVEL1_DCACHE_LINESIZE in musl; see build-nginx.sh */|' \
-    "$cfg"
+    "$cfg" > "$cfg.tmp" && mv "$cfg.tmp" "$cfg"
 grep -q '^#define NGX_SYS_NERR' "$cfg" || printf '#define NGX_SYS_NERR 134\n' >> "$cfg"
 awk '/^objs\/src\/core\/ngx_bpf\.o:/{skip=1; next} skip && /^[^ \t]/ && length($0) > 0 {skip=0} !skip {print}' \
     objs/Makefile | grep -v 'objs/src/core/ngx_bpf.o' > objs/Makefile.tmp
