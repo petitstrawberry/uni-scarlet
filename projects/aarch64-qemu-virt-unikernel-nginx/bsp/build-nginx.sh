@@ -26,10 +26,8 @@
 # Environment:
 #   SCARLET_NGINX_TARBALL        nginx-1.28.0.tar.gz (the dev shell sets it)
 #   TARGET_CC                    clang (default: clang)
-#   SCARLET_LIBGCC_A             libgcc.a whose __*_tf3 helpers the link
-#                                extracts (see the Redis project).
 #
-# Output: <out>/nginx/*.o and <out>/quad/*.o.
+# Output: <out>/nginx/*.o.
 set -eu
 
 arch=${1:?architecture}
@@ -85,13 +83,13 @@ res_flag=""
 
 # Compiling nginx takes far longer than an application. Keep the last
 # build while everything it was made from is unchanged.
-stamp=$(echo "$cc $flags $modules $tarball $musl ${SCARLET_LIBGCC_A:-}"; cat "$here/build-nginx.sh")
+stamp=$(echo "$cc $flags $modules $tarball $musl"; cat "$here/build-nginx.sh")
 if [ -f "$out/stamp" ] && [ "$stamp" = "$(cat "$out/stamp")" ]; then
     exit 0
 fi
 
 rm -rf "$out"
-mkdir -p "$out/src" "$out/nginx" "$out/quad" "$out/stublib"
+mkdir -p "$out/src" "$out/nginx" "$out/stublib"
 tar -xzf "$tarball" -C "$out/src" --strip-components=1
 cd "$out/src"
 
@@ -263,18 +261,6 @@ if [ "$(find "$out/src/objs" -name '*.o' | wc -l)" != \
      "$(find "$out/nginx" -name '*.o' | wc -l)" ]; then
     echo "build-nginx.sh: object basenames collide; flattening lost files" >&2
     exit 1
-fi
-
-# The TF-mode helpers long double needs, which Rust's compiler_builtins
-# does not provide (see the Redis project's build-redis.sh).
-if [ -n "${SCARLET_LIBGCC_A:-}" ]; then
-    (cd "$out/quad" && ar x "$SCARLET_LIBGCC_A" \
-        addtf3.o subtf3.o multf3.o divtf3.o \
-        fixtfdi.o fixtfsi.o fixunstfsi.o \
-        floatditf.o floatsitf.o floatunditf.o floatunsitf.o _floatundidf.o \
-        extendsftf2.o extenddftf2.o \
-        eqtf2.o negtf2.o getf2.o letf2.o unordtf2.o \
-        truncdfbf2.o trunctfsf2.o trunctfbf2.o _powitf2.o sfp-exceptions.o)
 fi
 
 printf '%s\n' "$stamp" > "$out/stamp"

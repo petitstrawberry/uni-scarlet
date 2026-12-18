@@ -88,14 +88,10 @@ is enlarged to that; one the application supplies itself must have at least
 
 ## Floating point
 
-The kernel's AAPCS64 ABI passes floating point in FP registers, so musl is
-built hard-float too on AArch64, and the applications with it: the float
-helpers in compiler-rt and libgcc read their arguments from `d0`/`v0`, and a
-soft-float build would leave them in general registers instead. On AArch64
-the build removes the floating-point and NEON assembly in favour of the
-generic C versions; `setjmp` still saves `d8`-`d15`. RISC-V stays soft-float:
-`-march=rv64imac` has no F extension, so FP values travel in general-purpose
-registers there, which every side agrees on.
+On AArch64 the build removes the floating-point and NEON assembly in favour
+of the generic C versions; `setjmp` still saves `d8`-`d15`. RISC-V stays
+soft-float: `-march=rv64imac` has no F extension, so FP values travel in
+general-purpose registers there, which every side agrees on.
 
 ## Linker script
 

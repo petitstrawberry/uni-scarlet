@@ -9,12 +9,8 @@
 # Environment:
 #   SCARLET_REDIS_TARBALL  redis-7.4.2.tar.gz (the dev shell sets it)
 #   TARGET_CC              clang (default: clang)
-#   SCARLET_LIBGCC_A       libgcc.a whose __*_tf3 helpers the link extracts.
-#                          Redis uses long double (the TF mode on aarch64);
-#                          Rust's compiler_builtins has no TF helpers, so
-#                          they come from libgcc. The Nix build sets this.
 #
-# Output: <out>/redis/*.o, <out>/deps/*.a and <out>/quad/*.o.
+# Output: <out>/redis/*.o and <out>/deps/*.a.
 set -eu
 
 arch=${1:?architecture}
@@ -50,13 +46,13 @@ pins="MALLOC=libc BUILD_TLS=no USE_SYSTEMD=no OPTIMIZATION=-O2 PYTHON="
 
 # Compiling Redis takes far longer than an application. Keep the last build
 # while everything it was made from is unchanged.
-stamp=$(echo "$cc $flags $pins $tarball $musl ${SCARLET_LIBGCC_A:-}"; cat "$here/build-redis.sh")
+stamp=$(echo "$cc $flags $pins $tarball $musl"; cat "$here/build-redis.sh")
 if [ -f "$out/stamp" ] && [ "$stamp" = "$(cat "$out/stamp")" ]; then
     exit 0
 fi
 
 rm -rf "$out"
-mkdir -p "$out/src" "$out/redis" "$out/deps" "$out/quad" "$out/stublib"
+mkdir -p "$out/src" "$out/redis" "$out/deps" "$out/stublib"
 tar -xzf "$tarball" -C "$out/src" --strip-components=1
 cp "$musl/lib/libc.a" "$out/stublib/libc.a"
 for lib in m dl pthread rt; do
@@ -100,18 +96,5 @@ cp "$out/src/deps/hiredis/libhiredis.a" "$out/deps/"
 cp "$out/src/deps/lua/src/liblua.a" "$out/deps/"
 cp "$out/src/deps/hdr_histogram/libhdrhistogram.a" "$out/deps/"
 cp "$out/src/deps/fpconv/libfpconv.a" "$out/deps/"
-
-# The TF-mode helpers long double needs, which Rust's compiler_builtins does
-# not provide. Extracted from libgcc: generic C, no target code beyond the
-# AAPCS argument passing the compiler already assumes.
-if [ -n "${SCARLET_LIBGCC_A:-}" ]; then
-    (cd "$out/quad" && ar x "$SCARLET_LIBGCC_A" \
-        addtf3.o subtf3.o multf3.o divtf3.o \
-        fixtfdi.o fixtfsi.o fixunstfsi.o \
-        floatditf.o floatsitf.o floatunditf.o floatunsitf.o _floatundidf.o \
-        extendsftf2.o extenddftf2.o \
-        eqtf2.o negtf2.o getf2.o letf2.o unordtf2.o \
-        truncdfbf2.o trunctfsf2.o trunctfbf2.o _powitf2.o sfp-exceptions.o)
-fi
 
 printf '%s\n' "$stamp" > "$out/stamp"
