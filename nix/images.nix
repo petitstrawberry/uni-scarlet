@@ -14,6 +14,11 @@
   musl-tarball,
   sqlite-tarball,
   redis-tarball,
+  lua-tarball,
+  nginx-tarball,
+  memcached-tarball,
+  libevent-tarball,
+  dropbear-tarball,
   libgcc-aarch64,
 }:
 let
@@ -167,6 +172,11 @@ let
         SCARLET_MUSL_TARBALL = "${musl-tarball}";
         SCARLET_SQLITE_TARBALL = "${sqlite-tarball}";
         SCARLET_REDIS_TARBALL = "${redis-tarball}";
+        SCARLET_DROPBEAR_TARBALL = "${dropbear-tarball}";
+        SCARLET_LIBEVENT_TARBALL = "${libevent-tarball}";
+        SCARLET_MEMCACHED_TARBALL = "${memcached-tarball}";
+        SCARLET_NGINX_TARBALL = "${nginx-tarball}";
+        SCARLET_LUA_TARBALL = "${lua-tarball}";
         SCARLET_LIBGCC_A = "${libgcc-aarch64}";
       }
       // env
@@ -249,7 +259,10 @@ let
     };
     aarch64-qemu-virt-unikernel-sqlite = {
       target = "aarch64-unknown-none-elf-linux-boot";
-      features = [ "unikernel-fs" ];
+      features = [
+        "unikernel-fs"
+        "unikernel-scheduler"
+      ];
     };
     aarch64-qemu-virt-unikernel-redis = {
       target = "aarch64-unknown-none-elf-linux-boot";
@@ -257,6 +270,36 @@ let
         "unikernel-fs"
         "unikernel-network"
         "unikernel-scheduler"
+      ];
+    };
+    aarch64-qemu-virt-unikernel-lua = {
+      target = "aarch64-unknown-none-elf-linux-boot";
+      features = [
+        "unikernel-fs"
+      ];
+    };
+    aarch64-qemu-virt-unikernel-nginx = {
+      target = "aarch64-unknown-none-elf-linux-boot";
+      features = [
+        "unikernel-fs"
+        "unikernel-local-sockets"
+        "unikernel-network"
+      ];
+    };
+    aarch64-qemu-virt-unikernel-memcached = {
+      target = "aarch64-unknown-none-elf-linux-boot";
+      features = [
+        "unikernel-fs"
+        "unikernel-local-sockets"
+        "unikernel-network"
+        "unikernel-scheduler"
+      ];
+    };
+    aarch64-qemu-virt-unikernel-dropbear = {
+      target = "aarch64-unknown-none-elf-linux-boot";
+      features = [
+        "unikernel-fs"
+        "unikernel-network"
       ];
     };
   };
