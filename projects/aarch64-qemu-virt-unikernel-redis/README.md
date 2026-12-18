@@ -13,8 +13,8 @@ run puts on the initramfs.
 From the dev shell (`nix develop`):
 
 ```sh
-cargo scarlet build --project projects/aarch64-qemu-virt-unikernel-redis
-cargo scarlet run --project projects/aarch64-qemu-virt-unikernel-redis
+cargo scarlet build --project projects/aarch64-qemu-virt-unikernel-redis --release
+cargo scarlet run --project projects/aarch64-qemu-virt-unikernel-redis --release
 ```
 
 ## What a run does
@@ -33,7 +33,7 @@ and with 1 otherwise.
 To leave the server running instead of checking it:
 
 ```sh
-SCARLET_REDIS_SERVE=1 cargo scarlet run --project projects/aarch64-qemu-virt-unikernel-redis
+SCARLET_REDIS_SERVE=1 cargo scarlet run --project projects/aarch64-qemu-virt-unikernel-redis --release
 ```
 
 Then connect from the host, for example with `redis-cli -p 6379`. Ctrl-A X

@@ -13,8 +13,8 @@ worker thread.
 From the dev shell (`nix develop`):
 
 ```sh
-cargo scarlet build --project projects/aarch64-qemu-virt-unikernel-memcached
-cargo scarlet run --project projects/aarch64-qemu-virt-unikernel-memcached
+cargo scarlet build --project projects/aarch64-qemu-virt-unikernel-memcached --release
+cargo scarlet run --project projects/aarch64-qemu-virt-unikernel-memcached --release
 ```
 
 ## What a run does
@@ -32,7 +32,7 @@ The run exits with 0 if every reply was as expected, and with 1 otherwise.
 To leave the server running instead of checking it:
 
 ```sh
-SCARLET_MEMCACHED_SERVE=1 cargo scarlet run --project projects/aarch64-qemu-virt-unikernel-memcached
+SCARLET_MEMCACHED_SERVE=1 cargo scarlet run --project projects/aarch64-qemu-virt-unikernel-memcached --release
 ```
 
 Then connect from the host to `127.0.0.1:11211`, for example with

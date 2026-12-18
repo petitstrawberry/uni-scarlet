@@ -14,8 +14,8 @@ configuration, [`app/nginx.conf`](app/nginx.conf), and the files under
 From the dev shell (`nix develop`):
 
 ```sh
-cargo scarlet build --project projects/aarch64-qemu-virt-unikernel-nginx
-cargo scarlet run --project projects/aarch64-qemu-virt-unikernel-nginx
+cargo scarlet build --project projects/aarch64-qemu-virt-unikernel-nginx --release
+cargo scarlet run --project projects/aarch64-qemu-virt-unikernel-nginx --release
 ```
 
 ## What a run does
@@ -32,7 +32,7 @@ The run exits with 0 if every check passed, and with 1 otherwise.
 To leave the server running instead of checking it:
 
 ```sh
-SCARLET_NGINX_SERVE=1 cargo scarlet run --project projects/aarch64-qemu-virt-unikernel-nginx
+SCARLET_NGINX_SERVE=1 cargo scarlet run --project projects/aarch64-qemu-virt-unikernel-nginx --release
 ```
 
 Open <http://127.0.0.1:8080/>. Ctrl-A X stops QEMU.

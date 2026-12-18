@@ -12,8 +12,8 @@ The server generates its RSA host key when the first client connects.
 From the dev shell (`nix develop`):
 
 ```sh
-cargo scarlet build --project projects/aarch64-qemu-virt-unikernel-dropbear
-cargo scarlet run --project projects/aarch64-qemu-virt-unikernel-dropbear
+cargo scarlet build --project projects/aarch64-qemu-virt-unikernel-dropbear --release
+cargo scarlet run --project projects/aarch64-qemu-virt-unikernel-dropbear --release
 ```
 
 ## What a run does
@@ -35,7 +35,7 @@ not log in.
 To leave the server running instead of checking it:
 
 ```sh
-SCARLET_DROPBEAR_SERVE=1 cargo scarlet run --project projects/aarch64-qemu-virt-unikernel-dropbear
+SCARLET_DROPBEAR_SERVE=1 cargo scarlet run --project projects/aarch64-qemu-virt-unikernel-dropbear --release
 ```
 
 The server listens on `127.0.0.1:2222`. Ctrl-A X stops QEMU.
