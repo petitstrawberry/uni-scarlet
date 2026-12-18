@@ -158,12 +158,13 @@ CC="$shim_cc" CFLAGS="" LDFLAGS="" \
 # - HAVE_LINUX_PKT_SCHED_H: musl ships no <linux/pkt_sched.h>.
 # - HAVE_LOGIN/HAVE_LOGOUT/HAVE_LOGWTMP: musl's utmp.h declares none
 #   of them (and login recording is configured off anyway).
-sed -i \
+# Not `sed -i`: that is GNU-only, and the dev shell on macOS has BSD sed.
+sed \
     -e 's|^#define HAVE_LINUX_PKT_SCHED_H.*|/* musl has no linux/pkt_sched.h; see build-dropbear.sh */|' \
     -e 's|^#define HAVE_LOGIN .*|/* musl utmp.h has no login(); see build-dropbear.sh */|' \
     -e 's|^#define HAVE_LOGOUT .*|/* musl has no logout(); see build-dropbear.sh */|' \
     -e 's|^#define HAVE_LOGWTMP .*|/* musl has no logwtmp(); see build-dropbear.sh */|' \
-    config.h
+    config.h > config.h.tmp && mv config.h.tmp config.h
 
 # libtommath and libtomcrypt first, with configure's own flags intact
 # (their Makefiles extend CFLAGS, which a command-line override would
