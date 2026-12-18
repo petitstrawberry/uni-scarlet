@@ -31,6 +31,10 @@ jobs:
           - aarch64-httpd
           - aarch64-sqlite
           - aarch64-redis
+          - aarch64-dropbear
+          - aarch64-memcached
+          - aarch64-nginx
+          - aarch64-lua
         include:
           - name: aarch64-hello-nolibc
             project: aarch64-qemu-virt-unikernel-hello-nolibc
@@ -48,6 +52,14 @@ jobs:
             project: aarch64-qemu-virt-unikernel-sqlite
           - name: aarch64-redis
             project: aarch64-qemu-virt-unikernel-redis
+          - name: aarch64-dropbear
+            project: aarch64-qemu-virt-unikernel-dropbear
+          - name: aarch64-memcached
+            project: aarch64-qemu-virt-unikernel-memcached
+          - name: aarch64-nginx
+            project: aarch64-qemu-virt-unikernel-nginx
+          - name: aarch64-lua
+            project: aarch64-qemu-virt-unikernel-lua
     steps:
     - uses: actions/checkout@v4
 
@@ -99,6 +111,10 @@ jobs:
           - aarch64-qemu-virt-unikernel-httpd
           - aarch64-qemu-virt-unikernel-sqlite
           - aarch64-qemu-virt-unikernel-redis
+          - aarch64-qemu-virt-unikernel-dropbear
+          - aarch64-qemu-virt-unikernel-memcached
+          - aarch64-qemu-virt-unikernel-nginx
+          - aarch64-qemu-virt-unikernel-lua
     steps:
     - uses: actions/checkout@v4
 
