@@ -259,7 +259,10 @@ let
     };
     aarch64-qemu-virt-unikernel-sqlite = {
       target = "aarch64-unknown-none-elf-linux-boot";
-      features = [ "unikernel-fs" ];
+      features = [
+        "unikernel-fs"
+        "unikernel-scheduler"
+      ];
     };
     aarch64-qemu-virt-unikernel-redis = {
       target = "aarch64-unknown-none-elf-linux-boot";
