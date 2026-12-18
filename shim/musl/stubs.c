@@ -16,7 +16,9 @@
  *
  * The scarlet_unikernel_linux_* stubs below are the same idea one level
  * down. musl is built whole, so a libc function the kernel has no entry
- * for (clone, execve, setitimer, setrlimit, setsid, truncate, wait4)
+ * for (clone, execve, setitimer, setrlimit, setsid, truncate, wait4,
+ * setuid/setgid/setpgid/setgroups/setpriority, sched_setaffinity,
+ * rt_sigsuspend, __setxid)
  * still carries an undefined reference to its entry. Without a definition
  * the image fails to link even when the application never reaches that
  * function, which would make a whole class of programs (anything that
@@ -92,4 +94,64 @@ long scarlet_unikernel_linux_wait4(long a, long b, long c, long d, long e, long 
 {
 	(void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
 	return -ENOSYS;
+}
+
+/* More entries of the same kind, reached by the musl members the current
+ * applications link: the setuid family (whose musl wrappers dispatch
+ * through __setxid below, and whose direct syscalls other members name),
+ * setgroups/setpriority (process setup in servers), sched_setaffinity
+ * and rt_sigsuspend. A unikernel runs as uid 0 in one address space, so
+ * these degrade to ENOSYS like the entries above. */
+long scarlet_unikernel_linux_setgid(long a, long b, long c, long d, long e, long f)
+{
+	(void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
+	return -ENOSYS;
+}
+
+long scarlet_unikernel_linux_setuid(long a, long b, long c, long d, long e, long f)
+{
+	(void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
+	return -ENOSYS;
+}
+
+long scarlet_unikernel_linux_setpgid(long a, long b, long c, long d, long e, long f)
+{
+	(void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
+	return -ENOSYS;
+}
+
+long scarlet_unikernel_linux_setgroups(long a, long b, long c, long d, long e, long f)
+{
+	(void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
+	return -ENOSYS;
+}
+
+long scarlet_unikernel_linux_setpriority(long a, long b, long c, long d, long e, long f)
+{
+	(void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
+	return -ENOSYS;
+}
+
+long scarlet_unikernel_linux_sched_setaffinity(long a, long b, long c, long d, long e, long f)
+{
+	(void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
+	return -ENOSYS;
+}
+
+long scarlet_unikernel_linux_rt_sigsuspend(long a, long b, long c, long d, long e, long f)
+{
+	(void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
+	return -ENOSYS;
+}
+
+/* musl's setxid.c is left out of the shim build (it needs a runtime
+ * syscall number; see musl/build.sh). The setuid-family wrappers call
+ * __setxid to run their syscall on every thread; without it they fail
+ * to link. Failing with ENOSYS keeps them behaving like Linux does for
+ * an unimplemented call. */
+int __setxid(int nr, int id, int eid, int sid)
+{
+	(void)nr; (void)id; (void)eid; (void)sid;
+	errno = ENOSYS;
+	return -1;
 }

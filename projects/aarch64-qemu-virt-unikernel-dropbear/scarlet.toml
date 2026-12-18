@@ -1,0 +1,21 @@
+schema_version = 2
+
+[project]
+name = "scarlet-aarch64-qemu-virt-unikernel-dropbear"
+
+[bsp]
+path = "bsp"
+package = "scarlet"
+
+# The kernel is linked with the application. Components are kernel features
+# (Scarlet: docs/kernel/unikernel.md): `cargo scarlet` selects the scheduler, files and
+# the network from what the application links. Turn one on or off in
+# scarlet.local.toml.
+[bsp.kernel]
+source = { git = "https://github.com/petitstrawberry/Scarlet", rev = "3af2dee00754eec54112210dff80926520730586" }
+features = { linux-boot = true, unikernel = true, abi-linux = true }
+
+[modules]
+
+[runner]
+command = "tools/run.sh"

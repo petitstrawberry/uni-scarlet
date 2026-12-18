@@ -73,6 +73,36 @@
             hash = "sha256-Td678JBhy7WJAReG/r2zTyl2fdf4nb5xLSto6Aivah8=";
           };
 
+          # The Lua source of the Lua project.
+          lua-tarball = pkgs.fetchurl {
+            url = "https://www.lua.org/ftp/lua-5.4.7.tar.gz";
+            hash = "sha256-n79eKO+GxphY9tPTTszDLpEcGii0Eg/z6EqqcM+/HjA=";
+          };
+
+          # The nginx source of the nginx project.
+          nginx-tarball = pkgs.fetchurl {
+            url = "https://nginx.org/download/nginx-1.28.0.tar.gz";
+            hash = "sha256-xrXGsIbA3508o/9eCEwdDvkJ5gOCecccHD6YX1dv92o=";
+          };
+
+          # The memcached source of the memcached project.
+          memcached-tarball = pkgs.fetchurl {
+            url = "https://memcached.org/files/memcached-1.6.39.tar.gz";
+            hash = "sha256-I+VQfpM7FUYxYdTF05IbDF80C1Qtbt1/bF4Xw08Ro2M=";
+          };
+
+          # The libevent (memcached dependency) source of the libevent (memcached dependency) project.
+          libevent-tarball = pkgs.fetchurl {
+            url = "https://github.com/libevent/libevent/releases/download/release-2.1.13-stable/libevent-2.1.13-stable.tar.gz";
+            hash = "sha256-9+k4O4wLqoG2h+W17swBvu+vGxm2QVHZXtYWR/56MVw=";
+          };
+
+          # The Dropbear source of the Dropbear project.
+          dropbear-tarball = pkgs.fetchurl {
+            url = "https://matt.ucc.asn.au/dropbear/releases/dropbear-2024.84.tar.bz2";
+            hash = "sha256-FuIrZrMz1rflBMQ2edBO1sow8oONtAoh+TXIUN/AEAk=";
+          };
+
           # The TF-mode (`long double`) helpers Redis links, from libgcc:
           # compiler_builtins has none, and the quad/ objects are generic C
           # that the AAPCS64 hard-float ABI passes in FP registers.
@@ -80,7 +110,8 @@
 
           # The projects built by Nix: `nix build .#<project>`, `nix run .#<project>`.
           images = import ./nix/images.nix {
-            inherit pkgs scarlet-sdk musl-tarball sqlite-tarball redis-tarball;
+            inherit pkgs scarlet-sdk musl-tarball sqlite-tarball redis-tarball
+              lua-tarball nginx-tarball memcached-tarball libevent-tarball dropbear-tarball;
             libgcc-aarch64 = "${libgcc-aarch64}/lib/libgcc.a";
             rustNix = scarlet-rust-toolchain;
             sdk = cargo-scarlet;
@@ -121,6 +152,11 @@
             SCARLET_MUSL_TARBALL = "${musl-tarball}";
             SCARLET_SQLITE_TARBALL = "${sqlite-tarball}";
             SCARLET_REDIS_TARBALL = "${redis-tarball}";
+            SCARLET_DROPBEAR_TARBALL = "${dropbear-tarball}";
+            SCARLET_LIBEVENT_TARBALL = "${libevent-tarball}";
+            SCARLET_MEMCACHED_TARBALL = "${memcached-tarball}";
+            SCARLET_NGINX_TARBALL = "${nginx-tarball}";
+            SCARLET_LUA_TARBALL = "${lua-tarball}";
             SCARLET_LIBGCC_A = "${libgcc-aarch64}/lib/libgcc.a";
             shellHook = ''
               export PATH="${rustToolchain}/bin:$PATH"
