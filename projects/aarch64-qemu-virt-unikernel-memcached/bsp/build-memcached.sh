@@ -191,12 +191,20 @@ cp "$le/.libs/libevent.a" "$out/libevent/"
 # memcached objects for the Scarlet image. The standalone link is not
 # wanted (see the header) and fails; the objects are the product.
 # A compile error, or missing objects, is a failure.
+#
+# MEMCACHED_DEBUG: at startup memcached sets RLIMIT_NOFILE to -c and
+# exits when setrlimit fails, unless built with MEMCACHED_DEBUG. The
+# kernel reports its descriptor limit but refuses to change it
+# (prlimit64 with a new limit is EOPNOTSUPP), so without the macro the
+# server exits with status 71 before it listens. The macro otherwise
+# only adds upstream's debug knobs (the relaxed_privileges option and
+# the debugtime command), so the sources stay unmodified.
 # ---------------------------------------------------------------------------
 # shellcheck disable=SC2086
 make -C "$mc" -j"$jobs" memcached \
     CC="$shim_cc" \
     CPPFLAGS="-I$le/include" \
-    CFLAGS="-O2 -fno-stack-protector -fno-pic -Wno-language-extension-token" \
+    CFLAGS="-O2 -fno-stack-protector -fno-pic -Wno-language-extension-token -DMEMCACHED_DEBUG" \
     >"$out/memcached-make.log" 2>&1 || true
 if grep -E "error:" "$out/memcached-make.log" \
     | grep -vE "linker command failed|unrecognised emulation|unrecognized emulation|ld\.lld: error:" | grep -q .; then

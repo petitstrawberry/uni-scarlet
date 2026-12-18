@@ -30,8 +30,10 @@
  * written per application, so they stay toolchain code.
  */
 #include <errno.h>
+#include <grp.h>
 #include <pthread.h>
 #include <unistd.h>
+#include <sys/syscall.h>
 #include <sys/time.h>
 #include <sys/resource.h>
 
@@ -101,7 +103,8 @@ long scarlet_unikernel_linux_wait4(long a, long b, long c, long d, long e, long 
  * through __setxid below, and whose direct syscalls other members name),
  * setgroups/setpriority (process setup in servers), sched_setaffinity
  * and rt_sigsuspend. A unikernel runs as uid 0 in one address space, so
- * these degrade to ENOSYS like the entries above. */
+ * these degrade to ENOSYS like the entries above, except where a request
+ * changes nothing (setgroups and __setxid below). */
 long scarlet_unikernel_linux_setgid(long a, long b, long c, long d, long e, long f)
 {
 	(void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
@@ -120,9 +123,15 @@ long scarlet_unikernel_linux_setpgid(long a, long b, long c, long d, long e, lon
 	return -ENOSYS;
 }
 
+/* Clearing the supplementary groups when there are none changes nothing,
+ * so that succeeds, as it does for root on Linux; servers that start as
+ * root (memcached's -u) do it before switching user. Any other request
+ * would need the kernel entry and stays ENOSYS. */
 long scarlet_unikernel_linux_setgroups(long a, long b, long c, long d, long e, long f)
 {
-	(void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
+	(void)b; (void)c; (void)d; (void)e; (void)f;
+	if (a == 0 && getgroups(0, 0) == 0)
+		return 0;
 	return -ENOSYS;
 }
 
@@ -147,11 +156,28 @@ long scarlet_unikernel_linux_rt_sigsuspend(long a, long b, long c, long d, long 
 /* musl's setxid.c is left out of the shim build (it needs a runtime
  * syscall number; see musl/build.sh). The setuid-family wrappers call
  * __setxid to run their syscall on every thread; without it they fail
- * to link. Failing with ENOSYS keeps them behaving like Linux does for
- * an unimplemented call. */
+ * to link. A request that names only the IDs the image already runs as
+ * (or -1, "unchanged") changes nothing, so it succeeds as it does on
+ * Linux; that is how a server started as root with `-u root` (memcached)
+ * gets past its privilege drop. Any real change fails with ENOSYS, like
+ * Linux for an unimplemented call. */
 int __setxid(int nr, int id, int eid, int sid)
 {
-	(void)nr; (void)id; (void)eid; (void)sid;
-	errno = ENOSYS;
-	return -1;
+	int user = nr == SYS_setuid || nr == SYS_setreuid || nr == SYS_setresuid;
+	unsigned real = user ? getuid() : getgid();
+	unsigned effective = user ? geteuid() : getegid();
+	int ids[3] = { id, eid, sid };
+	/* setuid/setgid pass one ID, setre*id two, setres*id three. */
+	int n = (nr == SYS_setuid || nr == SYS_setgid) ? 1
+		: (nr == SYS_setreuid || nr == SYS_setregid) ? 2 : 3;
+
+	for (int i = 0; i < n; i++) {
+		if (ids[i] == -1)
+			continue;
+		if ((unsigned)ids[i] != real || (unsigned)ids[i] != effective) {
+			errno = ENOSYS;
+			return -1;
+		}
+	}
+	return 0;
 }
