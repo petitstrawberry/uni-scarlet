@@ -25,7 +25,7 @@ Existing binaries are not loaded: an application is rebuilt from source.
 | [aarch64 hello](projects/aarch64-qemu-virt-unikernel-hello) | C on musl, with optional checks of files, sockets and signals | 1.1 MB with files and sockets |
 | [riscv64 hello](projects/riscv64-qemu-virt-unikernel-hello) | the same on RISC-V, with threads | 1.9 MB with files, sockets and threads |
 | [aarch64 httpd](projects/aarch64-qemu-virt-unikernel-httpd) | an HTTP server on virtio-net, logging to an ext2 disk | 1.2 MB |
-| [aarch64 SQLite](projects/aarch64-qemu-virt-unikernel-sqlite) | the SQLite amalgamation, built unmodified, on the file component | 1.1 MB |
+| [aarch64 SQLite](projects/aarch64-qemu-virt-unikernel-sqlite) | the SQLite amalgamation, built unmodified, on the file component | 1.6 MB |
 | [aarch64 Redis](projects/aarch64-qemu-virt-unikernel-redis) | Redis 7 servers, built unmodified, on virtio-net | 3.1 MB |
 | [aarch64 Lua](projects/aarch64-qemu-virt-unikernel-lua) | Lua 5.4, built unmodified, running a script from the initramfs | 1.0 MB |
 | [aarch64 nginx](projects/aarch64-qemu-virt-unikernel-nginx) | nginx, built unmodified, single process on virtio-net | 1.7 MB |
