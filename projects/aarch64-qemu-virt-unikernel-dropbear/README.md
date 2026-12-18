@@ -1,6 +1,6 @@
 # AArch64 Dropbear
 
-The Dropbear SSH server.
+The Dropbear 2024.84 SSH server, built from the unmodified upstream tarball.
 
 ```sh
 cargo scarlet build --project projects/aarch64-qemu-virt-unikernel-dropbear

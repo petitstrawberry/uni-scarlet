@@ -1,6 +1,6 @@
 # AArch64 nginx
 
-nginx 1.28.0, serving static files.
+nginx 1.28.0, built from the unmodified upstream tarball, serving static files.
 
 ```sh
 cargo scarlet build --project projects/aarch64-qemu-virt-unikernel-nginx

@@ -1,6 +1,6 @@
 # AArch64 memcached
 
-memcached 1.6.39.
+memcached 1.6.39 with libevent 2.1.13-stable, both built from the unmodified upstream tarballs.
 
 ```sh
 cargo scarlet build --project projects/aarch64-qemu-virt-unikernel-memcached

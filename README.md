@@ -7,6 +7,15 @@
 Linux apps from unmodified source, linked with only the
 [Scarlet](https://github.com/petitstrawberry/Scarlet) kernel parts they use.
 
+An application is built against musl and linked with the Scarlet kernel into
+one bootable image. Its system calls are direct calls of the kernel's Linux
+handlers, so the link leaves out every handler, and every kernel component,
+the application does not reach. `cargo scarlet` reads what the image links
+and adds the scheduler, files, the network and local sockets when the
+application uses them.
+
+Existing binaries are not loaded: an application is rebuilt from source.
+
 ## Projects
 
 | Project | Application | Image |
