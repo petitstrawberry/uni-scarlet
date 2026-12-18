@@ -25,7 +25,8 @@ Existing binaries are not loaded: an application is rebuilt from source.
 | [aarch64 hello](projects/aarch64-qemu-virt-unikernel-hello) | C on musl, with optional checks of files, sockets and signals | 1.1 MB with files and sockets |
 | [riscv64 hello](projects/riscv64-qemu-virt-unikernel-hello) | the same on RISC-V, with threads | 1.9 MB with files, sockets and threads |
 | [aarch64 httpd](projects/aarch64-qemu-virt-unikernel-httpd) | an HTTP server on virtio-net, logging to an ext2 disk | 1.2 MB |
-| [aarch64 SQLite](projects/aarch64-qemu-virt-unikernel-sqlite) | the SQLite amalgamation, built unmodified, in memory | 1.1 MB |
+| [aarch64 SQLite](projects/aarch64-qemu-virt-unikernel-sqlite) | the SQLite amalgamation, built unmodified, on the file component | 1.1 MB |
+| [aarch64 Redis](projects/aarch64-qemu-virt-unikernel-redis) | Redis 7 servers, built unmodified, on virtio-net | 13 MB |
 
 All run on QEMU's `virt` machine. Sizes are of the stripped release image.
 
@@ -88,8 +89,9 @@ and commit the updated `scarlet.lock` and `bsp/Cargo.lock` files.
 - `projects/`: one directory per image: its board support (`bsp/`), runner
   (`tools/run.sh`) and files.
 - `shim/`: what the applications are built with: the kernel entries for C
-  (`c/`), musl turned to call them (`musl/`), the HTTP server (`net/`) and the
-  SQLite build (`sqlite/`).
+  (`c/`), musl turned to call them (`musl/`) and the build driver their
+  `build.rs` files include (`build-driver.rs`). Each application's own build
+  recipe and sources live with the project.
 - `targets/`: the Rust target specifications of the kernel's boot targets.
 
 ## License

@@ -61,15 +61,27 @@
             hash = "sha256-qaEYu+hNh2TaDqDSizqz+uhHf8fkCF2QECuFlvx8deQ=";
           };
 
-          # The SQLite amalgamation of the SQLite project (shim/sqlite).
+          # The SQLite amalgamation of the SQLite project.
           sqlite-tarball = pkgs.fetchurl {
             url = "https://sqlite.org/2026/sqlite-autoconf-3530300.tar.gz";
             hash = "sha256-yRfX2xZkjslfcUl0rOXl3PRrfccOJmAKChAqMUESXbA=";
           };
 
+          # The Redis source of the Redis project.
+          redis-tarball = pkgs.fetchurl {
+            url = "https://download.redis.io/releases/redis-7.4.2.tar.gz";
+            hash = "sha256-Td678JBhy7WJAReG/r2zTyl2fdf4nb5xLSto6Aivah8=";
+          };
+
+          # The TF-mode (`long double`) helpers Redis links, from libgcc:
+          # compiler_builtins has none, and the quad/ objects are generic C
+          # that the AAPCS64 hard-float ABI passes in FP registers.
+          libgcc-aarch64 = pkgs.pkgsCross.aarch64-multiplatform.libgcc;
+
           # The projects built by Nix: `nix build .#<project>`, `nix run .#<project>`.
           images = import ./nix/images.nix {
-            inherit pkgs scarlet-sdk musl-tarball sqlite-tarball;
+            inherit pkgs scarlet-sdk musl-tarball sqlite-tarball redis-tarball;
+            libgcc-aarch64 = "${libgcc-aarch64}/lib/libgcc.a";
             rustNix = scarlet-rust-toolchain;
             sdk = cargo-scarlet;
           };
@@ -108,6 +120,8 @@
             CARGO_NET_GIT_FETCH_WITH_CLI = "true";
             SCARLET_MUSL_TARBALL = "${musl-tarball}";
             SCARLET_SQLITE_TARBALL = "${sqlite-tarball}";
+            SCARLET_REDIS_TARBALL = "${redis-tarball}";
+            SCARLET_LIBGCC_A = "${libgcc-aarch64}/lib/libgcc.a";
             shellHook = ''
               export PATH="${rustToolchain}/bin:$PATH"
             '';

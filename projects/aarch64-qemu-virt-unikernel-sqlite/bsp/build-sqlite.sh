@@ -1,8 +1,8 @@
 #!/bin/sh
-# Compile the SQLite amalgamation for a Scarlet unikernel image, without an
-# operating system layer: the application registers the one in os.c.
+# Compile the SQLite amalgamation for a Scarlet unikernel image, with its
+# default Unix operating system layer on top of the musl built for Scarlet.
 #
-# Usage: build.sh <riscv64|aarch64> <musl output directory> <output directory>
+# Usage: build-sqlite.sh <riscv64|aarch64> <musl output directory> <output directory>
 #
 # Environment:
 #   SCARLET_SQLITE_TARBALL  sqlite-autoconf-*.tar.gz (the dev shell sets it)
@@ -23,29 +23,33 @@ riscv64)
     flags="--target=riscv64-unknown-none-elf -march=rv64imac -mabi=lp64 -mcmodel=medany"
     ;;
 aarch64)
-    flags="--target=aarch64-unknown-none-elf -mgeneral-regs-only -mabi=aapcs-soft -mstrict-align"
+    flags="--target=aarch64-unknown-none-elf"
     ;;
 *)
-    echo "build.sh: unsupported architecture $arch" >&2
+    echo "build-sqlite.sh: unsupported architecture $arch" >&2
     exit 1
     ;;
 esac
 
 # What the image has no use for, or cannot provide:
-# - SQLITE_OS_OTHER: no built-in operating system layer; it would reference
-#   file system calls the kernel has no entries for. os.c takes its place.
-# - SQLITE_THREADSAFE=0: one thread, so no mutexes and no worker threads.
-# - SQLITE_TEMP_STORE=3: temporary tables and indices stay in memory.
 # - SQLITE_OMIT_WAL, SQLITE_OMIT_SHARED_CACHE, SQLITE_OMIT_LOAD_EXTENSION:
 #   features of files, of several connections and of a dynamic loader.
 # - SQLITE_OMIT_LOCALTIME: musl's localtime reads the time zone database.
-options="-DSQLITE_OS_OTHER=1 -DSQLITE_THREADSAFE=0 -DSQLITE_TEMP_STORE=3 \
-    -DSQLITE_OMIT_WAL -DSQLITE_OMIT_SHARED_CACHE -DSQLITE_OMIT_LOAD_EXTENSION \
-    -DSQLITE_OMIT_LOCALTIME -DSQLITE_OMIT_DEPRECATED -DSQLITE_DEFAULT_MEMSTATUS=0"
+# - SQLITE_MAX_MMAP_SIZE=0: memory-mapped databases stay off; the default
+#   (read/write through pread/pwrite) is what the kernel entries support.
+# - HAVE_PREAD/HAVE_PWRITE: musl only sets them under __linux__, which a
+#   none-elf target does not define; the entries exist, so say so.
+# The default Unix VFS is kept: it needs openat/pread64/pwrite64/ftruncate/
+# fsync/fcntl/stat/getrandom and friends, which the kernel's file component
+# provides. THREADSAFE stays on (pthread mutexes are in musl).
+options="-DSQLITE_THREADSAFE=1 -DSQLITE_OMIT_WAL -DSQLITE_OMIT_SHARED_CACHE \
+    -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_OMIT_LOCALTIME \
+    -DSQLITE_OMIT_DEPRECATED -DSQLITE_DEFAULT_MEMSTATUS=0 \
+    -DSQLITE_MAX_MMAP_SIZE=0 -DHAVE_PREAD=1 -DHAVE_PWRITE=1"
 
 # Compiling the amalgamation takes far longer than an application. Keep the
 # last build while everything it was made from is unchanged.
-stamp=$(echo "$cc $flags $options $tarball $musl"; cat "$here/build.sh")
+stamp=$(echo "$cc $flags $options $tarball $musl"; cat "$here/build-sqlite.sh")
 if [ -f "$out/stamp" ] && [ "$stamp" = "$(cat "$out/stamp")" ]; then
     exit 0
 fi

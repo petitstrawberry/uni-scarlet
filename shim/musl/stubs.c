@@ -1,0 +1,95 @@
+/* Generic stubs for a Scarlet unikernel image: calls that cannot be
+ * performed by direct kernel entries at all. A unikernel is one static
+ * image in one address space, so fork/vfork and everything built on
+ * __clone (clone returns twice) cannot exist; there is no thread
+ * cancellation either. These are toolchain compatibility stubs shared by
+ * every musl project, not per-application code: each fails with ENOSYS
+ * the way Linux does for an unimplemented call, so callers that check the
+ * result degrade instead of crashing.
+ *
+ * dlopen deliberately has no stub here: musl's static build already
+ * provides a weak dlopen that fails with "Dynamic loading not supported"
+ * (src/ldso/dlopen.c), and a second definition would clash. Symbols musl
+ * already defines (fork, execve, wait4, posix_spawn, system, popen) are
+ * likewise left alone: they reach scarlet_unikernel_linux_<name> if the
+ * kernel has an entry, and fail at link time naming it otherwise.
+ *
+ * The scarlet_unikernel_linux_* stubs below are the same idea one level
+ * down. musl is built whole, so a libc function the kernel has no entry
+ * for (clone, execve, setitimer, setrlimit, setsid, truncate, wait4)
+ * still carries an undefined reference to its entry. Without a definition
+ * the image fails to link even when the application never reaches that
+ * function, which would make a whole class of programs (anything that
+ * links fork or setrlimit) unbuildable. Returning -ENOSYS here makes the
+ * call behave exactly as Linux does for an unimplemented syscall: musl
+ * turns it into errno = ENOSYS and a -1 return, and callers that check
+ * (Redis's daemonize/setrlimit/AOF paths all do) degrade instead of
+ * crashing. These names are generated from the syscall tables, not
+ * written per application, so they stay toolchain code.
+ */
+#include <errno.h>
+#include <pthread.h>
+#include <unistd.h>
+#include <sys/time.h>
+#include <sys/resource.h>
+
+int pthread_cancel(pthread_t thread)
+{
+	(void)thread;
+	return ENOSYS;
+}
+
+int __clone(int (*func)(void *), void *stack, int flags, void *arg, ...)
+{
+	(void)func;
+	(void)stack;
+	(void)flags;
+	(void)arg;
+	errno = ENOSYS;
+	return -1;
+}
+
+/* Entries the kernel has no direct entry for (see the header comment).
+ * Six long arguments match the generated wrapper in bits/scarlet_syscall.h,
+ * which forwards every argument a missing entry might take. */
+long scarlet_unikernel_linux_clone(long a, long b, long c, long d, long e, long f)
+{
+	(void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
+	return -ENOSYS;
+}
+
+long scarlet_unikernel_linux_execve(long a, long b, long c, long d, long e, long f)
+{
+	(void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
+	return -ENOSYS;
+}
+
+long scarlet_unikernel_linux_setitimer(long a, long b, long c, long d, long e, long f)
+{
+	(void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
+	return -ENOSYS;
+}
+
+long scarlet_unikernel_linux_setrlimit(long a, long b, long c, long d, long e, long f)
+{
+	(void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
+	return -ENOSYS;
+}
+
+long scarlet_unikernel_linux_setsid(long a, long b, long c, long d, long e, long f)
+{
+	(void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
+	return -ENOSYS;
+}
+
+long scarlet_unikernel_linux_truncate(long a, long b, long c, long d, long e, long f)
+{
+	(void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
+	return -ENOSYS;
+}
+
+long scarlet_unikernel_linux_wait4(long a, long b, long c, long d, long e, long f)
+{
+	(void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
+	return -ENOSYS;
+}

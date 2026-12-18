@@ -2,19 +2,21 @@
 
 SQLite and a C program on musl, linked with the Scarlet kernel into one image
 for QEMU `virt`. The program
-([`sqlite/demo.c`](../../shim/sqlite/demo.c)) builds
-two tables in a database in memory and checks queries against them: an indexed
+([`app/demo.c`](bsp/app/demo.c)) builds
+two tables in a database file and checks queries against them: an indexed
 aggregate, a join with grouping, a recursive query, updates and a constraint.
-Its exit status is the number of failed checks.
+It then closes and reopens the file to check the rows were written. Its exit
+status is the number of failed checks.
 
-There is no file system in the image. [SQLite](../../shim/sqlite/README.md)
-is built without its operating system layer and the program supplies one in
-which opening a file fails, so only `:memory:` databases work.
+SQLite is built ([`build-sqlite.sh`](bsp/build-sqlite.sh)) with its default
+Unix operating system layer on the musl built for Scarlet, so the database is
+a real file on the kernel's file component (`unikernel-fs`, on by the Nix
+image). The root file system is a writable tmpfs, so the database lives for
+the run only.
 
 The board setup, the linker script and the runner are those of
 [aarch64-qemu-virt-unikernel-hello](../aarch64-qemu-virt-unikernel-hello/README.md).
-The scheduler stays off: SQLite is built for one thread. The release profile is
-built for size.
+The release profile is built for size.
 
 The linker script reserves 1 MiB for the program's stack (`.application_stack`).
 Nothing guards the stack, so a statement that nests deeper than that would

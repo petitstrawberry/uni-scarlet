@@ -3,10 +3,10 @@
 A C program on musl, linked with the Scarlet kernel into one image for QEMU
 `virt`. The BSP is the application: `bsp/src/main.rs` sets up the board and
 enters [musl](../../shim/musl/README.md). The program
-(`musl/hello.c`) prints one line and exits with status 0.
+(`app/hello.c`) prints one line and exits with status 0.
 
 Set `HELLO_CHECKS=1` for the build to link a program that checks the libc API
-(`musl/checks.c`) and then the kernel's entries directly (`c/entries.c`)
+(`app/checks.c`) and then the kernel's entries directly (`app/entries.c`)
 instead. Its exit status is the number of failed checks.
 
 The kernel provides only the Linux boot entry (`_sbi_start`). This project owns

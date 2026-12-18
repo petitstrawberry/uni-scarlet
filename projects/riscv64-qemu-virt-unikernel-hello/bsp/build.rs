@@ -1,100 +1,57 @@
-//! Builds musl and the C application, and links both with the kernel.
+//! Builds musl and this project's C application, and links both with the
+//! kernel. The logic is the shared driver in `shim/build-driver.rs`; this
+//! file only declares what this project is. The program sources are the
+//! AArch64 hello project's, shared through the `@` prefix.
+//!
+//! HELLO_CHECKS replaces hello.c with the checks of the libc API and of
+//! the kernel's entries; HELLO_THREADS, HELLO_FILES and HELLO_SOCKETS add
+//! checks to those. They are separate because each needs a kernel
+//! component.
 
-use std::path::PathBuf;
-use std::process::Command;
-
-fn main() {
-    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    // Where the shim is when the BSP is built away from this repository,
-    // as the Nix build does.
-    let shim = std::env::var_os("UNI_SCARLET_SHIM")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| manifest.join("../../../shim"));
-    println!("cargo:rerun-if-env-changed=UNI_SCARLET_SHIM");
-    let cc = std::env::var("TARGET_CC").unwrap_or_else(|_| "clang".into());
-
-    // musl, with its system calls turned into calls of the kernel's entries.
-    let musl = out.join("musl");
-    let script = shim.join("musl/build.sh");
-    let status = Command::new(&script)
-        .arg("riscv64")
-        .arg(&musl)
-        .status()
-        .unwrap_or_else(|error| panic!("cannot run {}: {error}", script.display()));
-    assert!(status.success(), "building musl failed");
-
-    // The program is hello.c. HELLO_CHECKS replaces it with the checks of the
-    // libc API and of the kernel's entries. HELLO_THREADS, HELLO_FILES and
-    // HELLO_SOCKETS add checks to those; they are separate because each needs
-    // a component of the kernel.
-    let optional = [
-        ("HELLO_THREADS", "threads", "musl/threads.c"),
-        ("HELLO_FILES", "files", "musl/files.c"),
-        ("HELLO_SOCKETS", "sockets", "musl/sockets.c"),
-    ];
-    let selected: Vec<_> = optional
-        .iter()
-        .filter(|(variable, ..)| {
-            println!("cargo:rerun-if-env-changed={variable}");
-            std::env::var_os(variable).is_some()
-        })
-        .collect();
-    let checks = !selected.is_empty() || std::env::var_os("HELLO_CHECKS").is_some();
-    println!("cargo:rerun-if-env-changed=HELLO_CHECKS");
-    let mut sources = vec![("start", "musl/start.c")];
-    if checks {
-        sources.push(("checks", "musl/checks.c"));
-        sources.push(("entries", "c/entries.c"));
-    } else {
-        sources.push(("hello", "musl/hello.c"));
+fn config() -> Config {
+    Config {
+        arch: "riscv64",
+        target: "riscv64-unknown-none-elf",
+        musl: true,
+        recipes: &[],
+        sources: &[
+            ("start", "shim/musl/start.c", &[]),
+            (
+                "hello",
+                "@../../aarch64-qemu-virt-unikernel-hello/bsp/app/hello.c",
+                &["!HELLO_CHECKS|HELLO_THREADS|HELLO_FILES|HELLO_SOCKETS"],
+            ),
+            (
+                "checks",
+                "@../../aarch64-qemu-virt-unikernel-hello/bsp/app/checks.c",
+                &["HELLO_CHECKS|HELLO_THREADS|HELLO_FILES|HELLO_SOCKETS"],
+            ),
+            (
+                "entries",
+                "@../../aarch64-qemu-virt-unikernel-hello/bsp/app/entries.c",
+                &["HELLO_CHECKS|HELLO_THREADS|HELLO_FILES|HELLO_SOCKETS"],
+            ),
+            (
+                "threads",
+                "@../../aarch64-qemu-virt-unikernel-hello/bsp/app/threads.c",
+                &["HELLO_THREADS"],
+            ),
+            (
+                "files",
+                "@../../aarch64-qemu-virt-unikernel-hello/bsp/app/files.c",
+                &["HELLO_FILES"],
+            ),
+            (
+                "sockets",
+                "@../../aarch64-qemu-virt-unikernel-hello/bsp/app/sockets.c",
+                &["HELLO_SOCKETS"],
+            ),
+        ],
+        includes: &[],
+        whole: &[],
+        link: &[],
+        env: &["SCARLET_MUSL_TARBALL"],
     }
-    for (_, name, path) in &selected {
-        sources.push((name, path));
-    }
-
-    for (name, path) in sources {
-        let source = shim.join(path);
-        let object = out.join(format!("{name}.o"));
-        let status = Command::new(&cc)
-            .args([
-                "--target=riscv64-unknown-none-elf",
-                "-march=rv64imac",
-                "-mabi=lp64",
-                "-mcmodel=medany",
-                "-nostdinc",
-                "-ffreestanding",
-                "-fno-stack-protector",
-                "-fno-pic",
-                "-O2",
-                "-Wall",
-                "-c",
-                "-isystem",
-            ])
-            .arg(musl.join("include"))
-            .arg("-I")
-            .arg(shim.join("c"))
-            .args(
-                selected
-                    .iter()
-                    .map(|(variable, ..)| format!("-D{variable}")),
-            )
-            .arg(&source)
-            .arg("-o")
-            .arg(&object)
-            .status()
-            .unwrap_or_else(|error| panic!("cannot run {cc}: {error}"));
-        assert!(status.success(), "compiling {} failed", source.display());
-        println!("cargo:rustc-link-arg={}", object.display());
-    }
-    println!("cargo:rustc-link-arg={}", musl.join("lib/libc.a").display());
-
-    for input in ["musl", "c"] {
-        println!("cargo:rerun-if-changed={}", shim.join(input).display());
-    }
-    println!("cargo:rerun-if-env-changed=TARGET_CC");
-    println!("cargo:rerun-if-env-changed=SCARLET_MUSL_TARBALL");
-    let script = manifest.join("lds/riscv64_qemu_virt.ld");
-    println!("cargo:rustc-link-arg=-T{}", script.display());
-    println!("cargo:rerun-if-changed={}", script.display());
 }
+
+include!(concat!(env!("UNI_SCARLET_SHIM"), "/build-driver.rs"));

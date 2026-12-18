@@ -10,16 +10,28 @@ functions the application links.
 - `syscall_arch.awk` generates musl's `syscall_arch.h` from
   `../c/scarlet_unikernel_linux.h`. musl writes `__syscall(SYS_write, ...)`; the
   generated macros turn that into a call of `scarlet_unikernel_linux_write`.
-  `syscall_numbers.awk` first makes every number a single token.
+  `syscall_numbers.awk` first makes every number a single token. The same
+  generator writes the public `bits/scarlet_syscall.h` (installed with the
+  headers, included by `<sys/syscall.h>`): a per-number direct-call wrapper
+  plus a `syscall()` macro with the same semantics as musl's own, so an
+  application's constant `syscall(SYS_*, ...)` calls the kernel entry
+  directly, with errno conversion, and unused wrappers leave no code behind.
+- `stubs.c` holds the generic stubs for calls no image can perform
+  (`pthread_cancel`, `__clone`, and the `scarlet_unikernel_linux_*` entries
+  the kernel has no direct entry for: `clone`, `execve`, `setitimer`,
+  `setrlimit`, `setsid`, `truncate`, `wait4`), folded into `libc.a` by
+  `build.sh`. Each returns `-ENOSYS`, so musl turns the call into
+  `errno = ENOSYS` and a `-1` return, and a caller that checks the result
+  degrades instead of the image failing to link.
 - `unikernel.patch` makes cancellation points ordinary calls and drops the
   startup check meant for set-user-ID programs.
 - `start.c` enters `__libc_start_main` with the arguments, auxiliary vector and
   thread-local template that an ELF loader would have provided. The arguments
   and environment come from the boot command line: `NAME=value` words before
   `--` are the environment, the words after it are `argv[1..]`.
-- `hello.c` is the program of the QEMU virt hello projects. `checks.c` replaces
-  it in a build with `HELLO_CHECKS` and checks the libc API; `threads.c`,
-  `files.c` and `sockets.c` hold its optional thread, file and socket checks.
+The demo programs (`hello.c`, `checks.c`, `threads.c`, `files.c`, `sockets.c`)
+live in the hello projects' `bsp/app/`, not here: this directory is the
+toolchain, they are applications.
 
 Numbers exist only while musl is compiled. A call whose number is not a
 constant does not compile, so nothing in the image looks a handler up by
@@ -29,15 +41,24 @@ number.
 
 These fail to link:
 
-- `syscall()`, `pthread_cancel()` and the `setuid()` family, which pass the
-  number at run time. Their sources are removed.
-- Any function that needs a call the kernel has no entry for. The undefined
-  symbol `scarlet_unikernel_linux_<name>` says which; `alarm`, for example,
-  needs `setitimer`. Adding the entry to the kernel's table and to
-  `scarlet_unikernel_linux.h` is enough to provide it.
+- The `setuid()` family, which pass the number at run time. Their sources are
+  removed.
+- Any function that needs a call the kernel has no entry for and that
+  `stubs.c` does not cover. The undefined symbol
+  `scarlet_unikernel_linux_<name>` says which; `alarm`, for example, needs
+  `setitimer`, which the stub fails with `ENOSYS`. Adding a real entry to
+  the kernel's table and to `scarlet_unikernel_linux.h` replaces the stub
+  with the handler.
 
-- `clone()`, `posix_spawn()` and what uses them. Their `__clone` returns twice,
-  which a function call cannot do, so the build removes it.
+The `syscall()` function is a macro (see above), so it only works as a call
+with a constant number: `syscall(SYS_write, ...)`. A run-time number, a
+parenthesised `(SYS_write)`, and taking the address of `syscall` do not
+compile. Applications that need a computed number have no way to perform it.
+
+`pthread_cancel()` returns `ENOSYS` (from `stubs.c`) rather than failing to
+link. `clone()` and what uses it cannot be performed: `__clone` returns
+twice, which a function call cannot do, so `stubs.c` fails it with `ENOSYS`
+instead of letting it link.
 
 musl's `vfork` and signal return are assembly with a trapping instruction. A
 system call exception panics. Signal handlers do not use the signal return:
@@ -67,9 +88,14 @@ is enlarged to that; one the application supplies itself must have at least
 
 ## Floating point
 
-The kernel is soft-float, so musl is too. musl supports that on RISC-V. On
-AArch64 the build removes the floating-point and NEON assembly in favour of the
-generic C versions, and `setjmp` does not save `d8`-`d15`.
+The kernel's AAPCS64 ABI passes floating point in FP registers, so musl is
+built hard-float too on AArch64, and the applications with it: the float
+helpers in compiler-rt and libgcc read their arguments from `d0`/`v0`, and a
+soft-float build would leave them in general registers instead. On AArch64
+the build removes the floating-point and NEON assembly in favour of the
+generic C versions; `setjmp` still saves `d8`-`d15`. RISC-V stays soft-float:
+`-march=rv64imac` has no F extension, so FP values travel in general-purpose
+registers there, which every side agrees on.
 
 ## Linker script
 

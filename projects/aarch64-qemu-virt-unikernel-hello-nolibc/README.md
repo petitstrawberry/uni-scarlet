@@ -2,7 +2,7 @@
 
 A C program without a C library, linked with the Scarlet kernel into one image
 for QEMU `virt`. The program
-([`c/hello.c`](../../shim/c/hello.c)) calls the
+([`app/hello.c`](bsp/app/hello.c)) calls the
 kernel's `write` and `exit_group` entries and nothing else, so the image shows
 what the kernel alone needs. The release profile is built for size.
 

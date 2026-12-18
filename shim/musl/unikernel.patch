@@ -18,6 +18,29 @@
  }
  
  static void libc_start_init(void)
+--- a/include/sys/syscall.h
++++ b/include/sys/syscall.h
+@@ -2,5 +2,8 @@
+ #define _SYS_SYSCALL_H
+ 
+ #include <bits/syscall.h>
++/* Scarlet unikernel: also the per-number wrappers and the syscall() macro.
++ * Only a constant SYS_* number compiles; see bits/scarlet_syscall.h. */
++#include <bits/scarlet_syscall.h>
+ 
+ #endif
+--- a/include/unistd.h
++++ b/include/unistd.h
+@@ -177,7 +177,9 @@
+ void endusershell(void);
+ char *getusershell(void);
+ int acct(const char *);
++#ifndef syscall
+ long syscall(long, ...);
++#endif
+ int execvpe(const char *, char *const [], char *const []);
+ int issetugid(void);
+ int getentropy(void *, size_t);
 --- a/src/internal/syscall.h
 +++ b/src/internal/syscall.h
 @@ -23,8 +23,14 @@
@@ -45,7 +68,13 @@
  
  #define __SYSCALL_NARGS_X(a,b,c,d,e,f,g,h,n,...) n
  #define __SYSCALL_NARGS(...) __SYSCALL_NARGS_X(__VA_ARGS__,7,6,5,4,3,2,1,0,)
-@@ -47,6 +54,15 @@
+@@ -42,11 +49,21 @@
+ #define __SYSCALL_DISP(b,...) __SYSCALL_CONCAT(b,__SYSCALL_NARGS(__VA_ARGS__))(__VA_ARGS__)
+ 
+ #define __syscall(...) __SYSCALL_DISP(__syscall,__VA_ARGS__)
++#undef syscall
+ #define syscall(...) __syscall_ret(__syscall(__VA_ARGS__))
+ 
  #define socketcall(nm,a,b,c,d,e,f) __syscall_ret(__socketcall(nm,a,b,c,d,e,f))
  #define socketcall_cp(nm,a,b,c,d,e,f) __syscall_ret(__socketcall_cp(nm,a,b,c,d,e,f))
  
@@ -61,7 +90,7 @@
  #define __syscall_cp0(n) (__syscall_cp)(n,0,0,0,0,0,0)
  #define __syscall_cp1(n,a) (__syscall_cp)(n,__scc(a),0,0,0,0,0)
  #define __syscall_cp2(n,a,b) (__syscall_cp)(n,__scc(a),__scc(b),0,0,0,0)
-@@ -54,10 +70,16 @@
+@@ -54,10 +71,16 @@
  #define __syscall_cp4(n,a,b,c,d) (__syscall_cp)(n,__scc(a),__scc(b),__scc(c),__scc(d),0,0)
  #define __syscall_cp5(n,a,b,c,d,e) (__syscall_cp)(n,__scc(a),__scc(b),__scc(c),__scc(d),__scc(e),0)
  #define __syscall_cp6(n,a,b,c,d,e,f) (__syscall_cp)(n,__scc(a),__scc(b),__scc(c),__scc(d),__scc(e),__scc(f))
@@ -78,7 +107,7 @@
  static inline long __alt_socketcall(int sys, int sock, int cp, syscall_arg_t a, syscall_arg_t b, syscall_arg_t c, syscall_arg_t d, syscall_arg_t e, syscall_arg_t f)
  {
  	long r;
-@@ -74,6 +96,7 @@
+@@ -74,6 +97,7 @@
  	__scc(a), __scc(b), __scc(c), __scc(d), __scc(e), __scc(f))
  #define __socketcall_cp(nm, a, b, c, d, e, f) __alt_socketcall(SYS_##nm, __SC_##nm, 1, \
  	__scc(a), __scc(b), __scc(c), __scc(d), __scc(e), __scc(f))

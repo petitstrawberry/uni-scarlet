@@ -13,6 +13,8 @@
   sdk,
   musl-tarball,
   sqlite-tarball,
+  redis-tarball,
+  libgcc-aarch64,
 }:
 let
   inherit (pkgs) lib;
@@ -157,10 +159,15 @@ let
           pkgs.patch
           pkgs.which
         ];
-        TARGET_CC = "clang";
+        # The unwrapped clang by absolute path: the wrapper's injected
+        # hardening flags (e.g. -mmacos-version-min) break -Werror builds
+        # such as Redis's dependencies, and PATH order is not reliable here.
+        TARGET_CC = "${pkgs.llvmPackages.clang-unwrapped}/bin/clang";
         UNI_SCARLET_SHIM = "${src}/shim";
         SCARLET_MUSL_TARBALL = "${musl-tarball}";
         SCARLET_SQLITE_TARBALL = "${sqlite-tarball}";
+        SCARLET_REDIS_TARBALL = "${redis-tarball}";
+        SCARLET_LIBGCC_A = "${libgcc-aarch64}";
       }
       // env
     );
@@ -188,6 +195,7 @@ let
         pkgs.findutils
         pkgs.e2fsprogs
         pkgs.curl
+        pkgs.python3
       ];
       text = ''
         exec ${files}/projects/${project}/tools/run.sh ${built}/kernel.elf "$@"
@@ -241,6 +249,15 @@ let
     };
     aarch64-qemu-virt-unikernel-sqlite = {
       target = "aarch64-unknown-none-elf-linux-boot";
+      features = [ "unikernel-fs" ];
+    };
+    aarch64-qemu-virt-unikernel-redis = {
+      target = "aarch64-unknown-none-elf-linux-boot";
+      features = [
+        "unikernel-fs"
+        "unikernel-network"
+        "unikernel-scheduler"
+      ];
     };
   };
   images = lib.mapAttrs (

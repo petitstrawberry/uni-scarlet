@@ -8,8 +8,10 @@
 #   SCARLET_MUSL_TARBALL  musl-1.2.5.tar.gz (the dev shell sets it)
 #   TARGET_CC             clang (default: clang)
 #
-# Output: <out>/lib/libc.a and <out>/include. The kernel is soft-float, so musl
-# is built soft-float too.
+# Output: <out>/lib/libc.a and <out>/include. The kernel's AAPCS64 ABI passes
+# floating point in FP registers, so musl is built hard-float to match: the
+# compiler-rt and libgcc float helpers expect that, and a soft-float build
+# would pass doubles in general registers instead.
 set -eu
 
 arch=${1:?architecture}
@@ -23,7 +25,7 @@ riscv64)
     flags="--target=riscv64-unknown-none-elf -march=rv64imac -mabi=lp64 -mcmodel=medany"
     ;;
 aarch64)
-    flags="--target=aarch64-unknown-none-elf -mgeneral-regs-only -mabi=aapcs-soft -mstrict-align"
+    flags="--target=aarch64-unknown-none-elf"
     ;;
 *)
     echo "build.sh: unsupported architecture $arch" >&2
@@ -34,7 +36,7 @@ esac
 # Building musl takes far longer than an application. Keep the last build while
 # everything it was made from is unchanged.
 stamp=$(echo "$cc $flags $tarball"; cat "$here/build.sh" "$here/unikernel.patch" \
-    "$here/syscall_numbers.awk" "$here/syscall_arch.awk" \
+    "$here/syscall_numbers.awk" "$here/syscall_arch.awk" "$here/stubs.c" \
     "$here/../c/scarlet_unikernel_linux.h")
 if [ -f "$out/stamp" ] && [ "$stamp" = "$(cat "$out/stamp")" ]; then
     exit 0
@@ -61,17 +63,14 @@ rm src/thread/clone.c "src/thread/$arch/clone.s" "src/thread/$arch/__unmapself.s
 if [ "$arch" = aarch64 ]; then
     # Floating-point and NEON assembly; the generic C versions replace them.
     rm -r src/math/aarch64 src/fenv/aarch64 src/string/aarch64 arch/aarch64/fp_arch.h
-    # With no floating-point state there are no d8-d15 to save.
-    for f in src/setjmp/aarch64/setjmp.s src/setjmp/aarch64/longjmp.s; do
-        grep -v 'd8\|d10\|d12\|d14' "$f" > "$f.new"
-        mv "$f.new" "$f"
-    done
 fi
 
 awk -f "$here/syscall_numbers.awk" "arch/$arch/bits/syscall.h.in" > syscall.h.in.new
 mv syscall.h.in.new "arch/$arch/bits/syscall.h.in"
 cp "$here/../c/scarlet_unikernel_linux.h" "arch/$arch/"
-awk -f "$here/syscall_arch.awk" "$here/../c/scarlet_unikernel_linux.h" \
+cp "$here/../c/scarlet_unikernel_linux.h" "arch/$arch/bits/"
+awk -v pubout="arch/$arch/bits/scarlet_syscall.h" -f "$here/syscall_arch.awk" \
+    "$here/../c/scarlet_unikernel_linux.h" \
     "arch/$arch/bits/syscall.h.in" > "arch/$arch/syscall_arch.h"
 
 ./configure --target="$arch" --disable-shared --prefix="$out" \
@@ -81,4 +80,11 @@ make -j"$(getconf _NPROCESSORS_ONLN)" AR=llvm-ar RANLIB=llvm-ranlib \
 make install-headers > /dev/null
 mkdir -p "$out/lib"
 cp lib/libc.a "$out/lib/"
+# Generic ENOSYS stubs for calls an image has no way to perform (fork and
+# what uses __clone, pthread_cancel). They are toolchain compatibility, not
+# per-application code; src/misc/syscall.c stays removed, so a constant
+# syscall(SYS_*) call goes through the generated header macro instead.
+"$cc" $flags -nostdinc -ffreestanding -fno-stack-protector -fno-pic \
+    -isystem "$out/include" -c "$here/stubs.c" -o "$out/stubs.o"
+llvm-ar rcs "$out/lib/libc.a" "$out/stubs.o"
 printf '%s\n' "$stamp" > "$out/stamp"

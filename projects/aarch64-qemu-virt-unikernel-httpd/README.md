@@ -2,7 +2,7 @@
 
 An HTTP server on musl, linked with the Scarlet kernel into one image for QEMU
 `virt`. The program
-([`net/httpd.c`](../../shim/net/httpd.c)) serves the
+([`app/httpd.c`](bsp/app/httpd.c)) serves the
 files of a directory, appends each request to `/log` and exits when it is asked
 for `/quit`.
 

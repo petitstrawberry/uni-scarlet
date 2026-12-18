@@ -1,5 +1,5 @@
 /*
- * A C program on musl that runs SQLite on a database in memory, linked into a
+ * A C program on musl that runs SQLite on a database file, linked into a
  * Scarlet unikernel. It exits with the number of failed checks.
  */
 #include <sqlite3.h>
@@ -49,7 +49,7 @@ int main(void) {
     char text[128];
 
     printf("SQLite %s on Scarlet\n", sqlite3_libversion());
-    check("open a database in memory", sqlite3_open(":memory:", &db) == SQLITE_OK);
+    check("open a database file", sqlite3_open("/data.db", &db) == SQLITE_OK);
     check("create tables",
           sqlite3_exec(db,
                        "CREATE TABLE city(id INTEGER PRIMARY KEY, name TEXT, country TEXT);"
@@ -108,12 +108,13 @@ int main(void) {
     check("a constraint is enforced",
           sqlite3_exec(db, "INSERT INTO city VALUES (1, 'Nara', 'JP')", 0, 0, 0) ==
               SQLITE_CONSTRAINT);
-    sqlite3 *file;
-    int opened = sqlite3_open("/data.db", &file);
-    sqlite3_close(file);
-    check("a file cannot be opened", opened == SQLITE_CANTOPEN);
     query_text(db, "PRAGMA integrity_check", text, sizeof(text));
     check("integrity", strcmp(text, "ok") == 0);
     check("close", sqlite3_close(db) == SQLITE_OK);
+    /* Reopen the same file: the rows must still be there. */
+    int reopened = sqlite3_open("/data.db", &db) == SQLITE_OK &&
+                   query_integer(db, "SELECT count(*) FROM reading") == 1000;
+    check("reopen the database file", reopened);
+    sqlite3_close(db);
     return failures;
 }
