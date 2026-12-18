@@ -17,7 +17,7 @@ fn config() -> Config {
         recipes: &[(
             "build-redis.sh",
             &["<arch>", "<musl>", "<out>"],
-            &["TARGET_CC", "SCARLET_LIBGCC_A"],
+            &["TARGET_CC"],
         )],
         sources: &[("start", "shim/musl/start.c", &[])],
         includes: &[],
@@ -27,11 +27,10 @@ fn config() -> Config {
             "build-redis/deps/libhdrhistogram.a",
             "build-redis/deps/libfpconv.a",
         ],
-        link: &["build-redis/redis/*", "build-redis/quad/*"],
+        link: &["build-redis/redis/*"],
         env: &[
             "SCARLET_MUSL_TARBALL",
             "SCARLET_REDIS_TARBALL",
-            "SCARLET_LIBGCC_A",
         ],
     }
 }

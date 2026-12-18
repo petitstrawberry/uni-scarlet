@@ -204,6 +204,27 @@ fn main() {
         }
     }
 
+    // The floating-point boundary on AArch64 (shim/musl/README.md,
+    // "Floating point"): the kernel is soft-float and never touches the
+    // FP/SIMD registers, the C side is hard-float. Every function C calls
+    // with floating point must be a hard-float one, and Rust's
+    // compiler_builtins, linked first, defines many of them soft-float: the
+    // math library (weakly) and the TF-mode `long double` helpers. musl's
+    // math objects are taken whole and the helpers come from libgcc as
+    // objects, so those win. memcpy and the other integer-only functions
+    // stay compiler_builtins', which the kernel shares with the application.
+    if config.musl && config.arch == "aarch64" {
+        println!("cargo:rustc-link-arg=--whole-archive");
+        println!(
+            "cargo:rustc-link-arg={}",
+            musl.join("lib/libm.a").display()
+        );
+        println!("cargo:rustc-link-arg=--no-whole-archive");
+        for object in libgcc_float_helpers(&out) {
+            println!("cargo:rustc-link-arg={}", object.display());
+        }
+    }
+
     if config.musl {
         println!(
             "cargo:rustc-link-arg={}",
@@ -240,6 +261,51 @@ fn main() {
     let ld = manifest.join(format!("lds/{}_qemu_virt.ld", config.arch));
     println!("cargo:rustc-link-arg=-T{}", ld.display());
     println!("cargo:rerun-if-changed={}", ld.display());
+}
+
+/// Extracts libgcc's hard-float helpers for what has no FP/SIMD instruction:
+/// `long double` (TF mode) arithmetic and conversions, complex
+/// multiplication and division, and bfloat16 truncation, with the
+/// exception support they call. None of them is one the soft-float kernel
+/// calls, so taking them from libgcc changes nothing on the kernel's side.
+fn libgcc_float_helpers(out: &Path) -> Vec<PathBuf> {
+    println!("cargo:rerun-if-env-changed=SCARLET_LIBGCC_A");
+    let libgcc = std::env::var("SCARLET_LIBGCC_A").expect(
+        "SCARLET_LIBGCC_A must name an AArch64 libgcc.a: the hard-float \
+         application needs its floating-point helpers (the dev shell and \
+         the Nix build set it)",
+    );
+    println!("cargo:rerun-if-changed={libgcc}");
+    let listing = Command::new("llvm-ar")
+        .arg("t")
+        .arg(&libgcc)
+        .output()
+        .unwrap_or_else(|error| panic!("cannot run llvm-ar t {libgcc}: {error}"));
+    assert!(listing.status.success(), "llvm-ar t {libgcc} failed");
+    let members: Vec<String> = String::from_utf8_lossy(&listing.stdout)
+        .lines()
+        .filter(|member| {
+            let stem = member.trim_end_matches(".o").trim_start_matches('_');
+            (stem.contains("tf") && stem != "eprintf")
+                || stem.ends_with("c3")
+                || stem.ends_with("bf2")
+                || stem == "sfp-exceptions"
+        })
+        .map(str::to_string)
+        .collect();
+    assert!(
+        members.iter().any(|member| member == "addtf3.o"),
+        "{libgcc} has no TF-mode helpers; is it an AArch64 libgcc.a?"
+    );
+    let dir = out.join("libgcc-float");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    run(Command::new("llvm-ar")
+        .current_dir(&dir)
+        .arg("x")
+        .arg(&libgcc)
+        .args(&members));
+    members.iter().map(|member| dir.join(member)).collect()
 }
 
 /// Resolves a config path: `shim/...` is the toolchain, `out/...` is under

@@ -17,17 +17,16 @@ fn config() -> Config {
         recipes: &[(
             "build-memcached.sh",
             &["<arch>", "<musl>", "<out>"],
-            &["TARGET_CC", "SCARLET_LIBGCC_A"],
+            &["TARGET_CC"],
         )],
         sources: &[("start", "shim/musl/start.c", &[])],
         includes: &[],
         whole: &["build-memcached/libevent/libevent.a"],
-        link: &["build-memcached/memcached/*", "build-memcached/quad/*"],
+        link: &["build-memcached/memcached/*"],
         env: &[
             "SCARLET_MUSL_TARBALL",
             "SCARLET_MEMCACHED_TARBALL",
             "SCARLET_LIBEVENT_TARBALL",
-            "SCARLET_LIBGCC_A",
         ],
     }
 }
