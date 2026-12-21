@@ -17,13 +17,13 @@ fn config() -> Config {
         recipes: &[(
             "build-lua.sh",
             &["<arch>", "<musl>", "<out>"],
-            &["TARGET_CC", "SCARLET_LUA_TARBALL", "SCARLET_LIBGCC_A"],
+            &["TARGET_CC", "SCARLET_LUA_TARBALL"],
         )],
         sources: &[("start", "shim/musl/start.c", &[])],
         includes: &[],
         whole: &["build-lua/liblua.a"],
-        link: &["build-lua/lua.o", "build-lua/quad/*"],
-        env: &["SCARLET_MUSL_TARBALL", "SCARLET_LUA_TARBALL", "SCARLET_LIBGCC_A"],
+        link: &["build-lua/lua.o"],
+        env: &["SCARLET_MUSL_TARBALL", "SCARLET_LUA_TARBALL"],
     }
 }
 

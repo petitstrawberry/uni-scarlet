@@ -16,13 +16,13 @@ fn config() -> Config {
         recipes: &[(
             "build-nginx.sh",
             &["<arch>", "<musl>", "<out>"],
-            &["TARGET_CC", "SCARLET_NGINX_TARBALL", "SCARLET_LIBGCC_A"],
+            &["TARGET_CC", "SCARLET_NGINX_TARBALL"],
         )],
         sources: &[("start", "shim/musl/start.c", &[])],
         includes: &[],
         whole: &[],
-        link: &["build-nginx/nginx/*", "build-nginx/quad/*"],
-        env: &["SCARLET_MUSL_TARBALL", "SCARLET_NGINX_TARBALL", "SCARLET_LIBGCC_A"],
+        link: &["build-nginx/nginx/*"],
+        env: &["SCARLET_MUSL_TARBALL", "SCARLET_NGINX_TARBALL"],
     }
 }
 

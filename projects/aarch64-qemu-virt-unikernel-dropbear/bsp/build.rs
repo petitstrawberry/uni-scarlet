@@ -17,7 +17,7 @@ fn config() -> Config {
         recipes: &[(
             "build-dropbear.sh",
             &["<arch>", "<musl>", "<out>"],
-            &["TARGET_CC", "SCARLET_DROPBEAR_TARBALL", "SCARLET_LIBGCC_A"],
+            &["TARGET_CC", "SCARLET_DROPBEAR_TARBALL"],
         )],
         sources: &[("start", "shim/musl/start.c", &[])],
         includes: &[],
@@ -25,8 +25,8 @@ fn config() -> Config {
             "build-dropbear/libtomcrypt.a",
             "build-dropbear/libtommath.a",
         ],
-        link: &["build-dropbear/dropbear/*", "build-dropbear/quad/*"],
-        env: &["SCARLET_MUSL_TARBALL", "SCARLET_DROPBEAR_TARBALL", "SCARLET_LIBGCC_A"],
+        link: &["build-dropbear/dropbear/*"],
+        env: &["SCARLET_MUSL_TARBALL", "SCARLET_DROPBEAR_TARBALL"],
     }
 }
 

@@ -8,10 +8,7 @@
 #   SCARLET_MUSL_TARBALL  musl-1.2.5.tar.gz (the dev shell sets it)
 #   TARGET_CC             clang (default: clang)
 #
-# Output: <out>/lib/libc.a and <out>/include. The kernel's AAPCS64 ABI passes
-# floating point in FP registers, so musl is built hard-float to match: the
-# compiler-rt and libgcc float helpers expect that, and a soft-float build
-# would pass doubles in general registers instead.
+# Output: <out>/lib/libc.a and <out>/include, and on AArch64 <out>/lib/libm.a.
 set -eu
 
 arch=${1:?architecture}
@@ -80,6 +77,12 @@ make -j"$(getconf _NPROCESSORS_ONLN)" AR=llvm-ar RANLIB=llvm-ranlib \
 make install-headers > /dev/null
 mkdir -p "$out/lib"
 cp lib/libc.a "$out/lib/"
+if [ "$arch" = aarch64 ]; then
+    # The math functions again, for the link to take whole: Rust's
+    # compiler_builtins defines many of them weakly with the soft-float ABI,
+    # and a lazily searched libc.a would lose to those.
+    llvm-ar rcs "$out/lib/libm.a" obj/src/math/*.o
+fi
 # Generic ENOSYS stubs for calls an image has no way to perform (fork and
 # what uses __clone, pthread_cancel). They are toolchain compatibility, not
 # per-application code; src/misc/syscall.c stays removed, so a constant

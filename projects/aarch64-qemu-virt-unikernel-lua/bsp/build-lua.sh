@@ -10,13 +10,8 @@
 # Environment:
 #   SCARLET_LUA_TARBALL  lua-5.4.7.tar.gz (the dev shell sets it)
 #   TARGET_CC            clang (default: clang)
-#   SCARLET_LIBGCC_A       libgcc.a whose __*_tf3 helpers the link extracts.
-#                          Lua's printf/scanf paths in musl use long double
-#                          (the TF mode on aarch64); Rust's compiler_builtins
-#                          has no TF helpers, so they come from libgcc, as
-#                          in the Redis project. The Nix build sets this.
 #
-# Output: <out>/liblua.a, <out>/lua.o and <out>/quad/*.o.
+# Output: <out>/liblua.a and <out>/lua.o.
 set -eu
 
 arch=${1:?architecture}
@@ -55,13 +50,13 @@ mycflags="-fno-pic -fno-stack-protector"
 
 # Compiling Lua takes longer than an application. Keep the last build
 # while everything it was made from is unchanged.
-stamp=$(echo "$cc $flags $mycflags $tarball $musl ${SCARLET_LIBGCC_A:-}"; cat "$here/build-lua.sh")
+stamp=$(echo "$cc $flags $mycflags $tarball $musl"; cat "$here/build-lua.sh")
 if [ -f "$out/stamp" ] && [ "$stamp" = "$(cat "$out/stamp")" ]; then
     exit 0
 fi
 
 rm -rf "$out"
-mkdir -p "$out/src" "$out/quad"
+mkdir -p "$out/src"
 tar -xzf "$tarball" -C "$out/src" --strip-components=1
 
 # Only liblua.a and lua.o are wanted: the `generic` platform goal would
@@ -89,17 +84,5 @@ for product in "$out/src/src/liblua.a" "$out/src/src/lua.o"; do
 done
 cp "$out/src/src/liblua.a" "$out/"
 cp "$out/src/src/lua.o" "$out/"
-
-# The TF-mode helpers long double needs, which Rust's compiler_builtins
-# does not provide (see the Redis project's build-redis.sh).
-if [ -n "${SCARLET_LIBGCC_A:-}" ]; then
-    (cd "$out/quad" && ar x "$SCARLET_LIBGCC_A" \
-        addtf3.o subtf3.o multf3.o divtf3.o \
-        fixtfdi.o fixtfsi.o fixunstfsi.o \
-        floatditf.o floatsitf.o floatunditf.o floatunsitf.o _floatundidf.o \
-        extendsftf2.o extenddftf2.o \
-        eqtf2.o negtf2.o getf2.o letf2.o unordtf2.o \
-        truncdfbf2.o trunctfsf2.o trunctfdf2.o trunctfbf2.o _powitf2.o sfp-exceptions.o)
-fi
 
 printf '%s\n' "$stamp" > "$out/stamp"

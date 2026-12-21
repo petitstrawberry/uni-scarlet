@@ -103,9 +103,8 @@
             hash = "sha256-FuIrZrMz1rflBMQ2edBO1sow8oONtAoh+TXIUN/AEAk=";
           };
 
-          # The TF-mode (`long double`) helpers Redis links, from libgcc:
-          # compiler_builtins has none, and the quad/ objects are generic C
-          # that the AAPCS64 hard-float ABI passes in FP registers.
+          # The TF-mode (`long double`) helpers the AArch64 applications link,
+          # from libgcc.
           libgcc-aarch64 = pkgs.pkgsCross.aarch64-multiplatform.libgcc;
 
           # The projects built by Nix: `nix build .#<project>`, `nix run .#<project>`.

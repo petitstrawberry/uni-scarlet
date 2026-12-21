@@ -29,10 +29,8 @@
 #   SCARLET_MEMCACHED_TARBALL   memcached-1.6.39.tar.gz (the dev shell sets it)
 #   SCARLET_LIBEVENT_TARBALL    libevent-2.1.13-stable.tar.gz (ditto)
 #   TARGET_CC                   clang (default: clang)
-#   SCARLET_LIBGCC_A            libgcc.a whose __*_tf3 helpers the link
-#                               extracts, as for Redis.
 #
-# Output: <out>/memcached/*.o, <out>/libevent/libevent.a and <out>/quad/*.o.
+# Output: <out>/memcached/*.o and <out>/libevent/libevent.a.
 set -eu
 
 arch=${1:?architecture}
@@ -64,14 +62,14 @@ res_flag=""
 
 # Compiling memcached and libevent takes far longer than an application.
 # Keep the last build while everything it was made from is unchanged.
-stamp=$(echo "$cc $flags $memcached_tarball $libevent_tarball $musl ${SCARLET_LIBGCC_A:-}"; cat "$here/build-memcached.sh")
+stamp=$(echo "$cc $flags $memcached_tarball $libevent_tarball $musl"; cat "$here/build-memcached.sh")
 if [ -f "$out/stamp" ] && [ "$stamp" = "$(cat "$out/stamp")" ]; then
     exit 0
 fi
 
 rm -rf "$out"
 mkdir -p "$out/libevent-src" "$out/memcached-src" "$out/prefix/lib" \
-    "$out/prefix/include" "$out/libevent" "$out/memcached" "$out/quad" \
+    "$out/prefix/include" "$out/libevent" "$out/memcached" \
     "$out/stublib"
 tar --no-same-owner -xzf "$libevent_tarball" -C "$out/libevent-src" --strip-components=1
 tar --no-same-owner -xzf "$memcached_tarball" -C "$out/memcached-src" --strip-components=1
@@ -216,17 +214,5 @@ if [ ! -f "$mc/memcached-memcached.o" ]; then
     exit 1
 fi
 cp "$mc"/memcached-*.o "$out/memcached/"
-
-# The TF-mode helpers long double needs, which Rust's compiler_builtins
-# does not provide (as for Redis). Extracted from libgcc.
-if [ -n "${SCARLET_LIBGCC_A:-}" ]; then
-    (cd "$out/quad" && ar x "$SCARLET_LIBGCC_A" \
-        addtf3.o subtf3.o multf3.o divtf3.o \
-        fixtfdi.o fixtfsi.o fixunstfsi.o \
-        floatditf.o floatsitf.o floatunditf.o floatunsitf.o _floatundidf.o \
-        extendsftf2.o extenddftf2.o \
-        eqtf2.o negtf2.o getf2.o letf2.o unordtf2.o \
-        truncdfbf2.o trunctfsf2.o trunctfbf2.o _powitf2.o sfp-exceptions.o)
-fi
 
 printf '%s\n' "$stamp" > "$out/stamp"
