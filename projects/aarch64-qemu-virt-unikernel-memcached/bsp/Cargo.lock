@@ -25,7 +25,7 @@ version = "0.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "35f0f96ce78e38c3dc6d8948aa8163d06385be74000f3c7a95bf1eef35d3ea32"
 dependencies = [
- "cipher 0.5.2",
+ "cipher 0.5.3",
  "cpubits",
  "cpufeatures 0.3.2",
  "zeroize",
@@ -48,9 +48,9 @@ dependencies = [
 
 [[package]]
 name = "block-buffer"
-version = "0.12.2"
+version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b0f73270c90b44a606fe795a9343b4dcdde2ba004e100a2657480afc6c70dfd7"
+checksum = "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88"
 dependencies = [
  "hybrid-array",
 ]
@@ -62,7 +62,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0be9b34d99d395af800e996c5784f810f8400ccd64202f91859dc677825b5378"
 dependencies = [
  "aead",
- "cipher 0.5.2",
+ "cipher 0.5.3",
  "ctr",
  "ctutils",
 ]
@@ -97,11 +97,11 @@ dependencies = [
 
 [[package]]
 name = "cipher"
-version = "0.5.2"
+version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c"
+checksum = "45b4c992923b8e9b6bbf40cbc26a6e531c07c128d8baf2ec9ff67fddbfaf88b5"
 dependencies = [
- "block-buffer 0.12.2",
+ "block-buffer 0.12.3",
  "crypto-common 0.2.2",
  "inout 0.2.6",
 ]
@@ -161,7 +161,7 @@ version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "baaca1c4b237092596f64d571e9db6ce4109c4ef9742e27590f1709594461f21"
 dependencies = [
- "cipher 0.5.2",
+ "cipher 0.5.3",
 ]
 
 [[package]]
@@ -257,9 +257,9 @@ dependencies = [
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "lock_api"
@@ -273,7 +273,7 @@ dependencies = [
 [[package]]
 name = "scarlet"
 version = "1.0.1"
-source = "git+https://github.com/petitstrawberry/Scarlet?rev=3af2dee00754eec54112210dff80926520730586#3af2dee00754eec54112210dff80926520730586"
+source = "git+https://github.com/petitstrawberry/Scarlet?rev=34234f869d75064a02282146b8ed59ff303ad18a#34234f869d75064a02282146b8ed59ff303ad18a"
 dependencies = [
  "aes",
  "ccm",
@@ -292,12 +292,12 @@ dependencies = [
 [[package]]
 name = "scarlet-abi"
 version = "1.0.0"
-source = "git+https://github.com/petitstrawberry/Scarlet?rev=3af2dee00754eec54112210dff80926520730586#3af2dee00754eec54112210dff80926520730586"
+source = "git+https://github.com/petitstrawberry/Scarlet?rev=34234f869d75064a02282146b8ed59ff303ad18a#34234f869d75064a02282146b8ed59ff303ad18a"
 
 [[package]]
 name = "scarlet-dhcp"
 version = "1.0.0"
-source = "git+https://github.com/petitstrawberry/Scarlet?rev=3af2dee00754eec54112210dff80926520730586#3af2dee00754eec54112210dff80926520730586"
+source = "git+https://github.com/petitstrawberry/Scarlet?rev=34234f869d75064a02282146b8ed59ff303ad18a#34234f869d75064a02282146b8ed59ff303ad18a"
 
 [[package]]
 name = "scarlet-modules"

@@ -14,7 +14,7 @@ package = "scarlet"
 # no thread entry, so `cargo scarlet` would leave it out: the server's
 # blocking waits need it (without it the kernel panics in the waker).
 [bsp.kernel]
-source = { git = "https://github.com/petitstrawberry/Scarlet", rev = "3af2dee00754eec54112210dff80926520730586" }
+source = { git = "https://github.com/petitstrawberry/Scarlet", rev = "34234f869d75064a02282146b8ed59ff303ad18a" }
 features = { linux-boot = true, unikernel = true, abi-linux = true, unikernel-scheduler = true }
 
 [modules]

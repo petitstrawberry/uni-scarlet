@@ -12,7 +12,7 @@ package = "scarlet"
 # the network from what the application links. Turn one on or off in
 # scarlet.local.toml.
 [bsp.kernel]
-source = { git = "https://github.com/petitstrawberry/Scarlet", rev = "3af2dee00754eec54112210dff80926520730586" }
+source = { git = "https://github.com/petitstrawberry/Scarlet", rev = "34234f869d75064a02282146b8ed59ff303ad18a" }
 # The disk holds ext2, which nothing in the application can tell, so the
 # project names it. The boot command line mounts it.
 features = { linux-boot = true, unikernel = true, abi-linux = true, unikernel-ext2 = true }
