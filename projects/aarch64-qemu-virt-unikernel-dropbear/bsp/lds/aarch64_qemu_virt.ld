@@ -11,12 +11,12 @@ PHDRS {
 
 SECTIONS {
     /*
-     * Physical identity layout of a Linux arm64 Image on QEMU virt: RAM starts
-     * at 0x40000000 and the Image header asks for text_offset 0x200000. The
-     * kernel's Linux boot entry runs at its link address, and the Image header
-     * must be the first bytes of the file.
+     * The kernel's virtual address. QEMU virt loads the Image at 0x40200000,
+     * the RAM base plus the header's text_offset; the kernel's Linux boot entry
+     * moves it to a 2 MiB boundary if it is not at one, and maps it here. The
+     * Image header must be the first bytes of the file.
      */
-    . = 0x40200000;
+    . = 0xffffffff80000000;
     __KERNEL_SPACE_START = .;
     .head : {
         KEEP(*(.head.text.header))
@@ -99,11 +99,14 @@ SECTIONS {
         . += 1M;
         __APPLICATION_STACK_END = .;
     } :data
+    /* Page tables the entry uses before it clears .bss. */
+    .boot_stub_tables (NOLOAD) : ALIGN(0x1000) { *(.boot_stub_tables) } :data
     __KERNEL_SPACE_END = .;
     __KERNEL_IMAGE_SIZE = __KERNEL_SPACE_END - __KERNEL_SPACE_START;
-    ASSERT(_head == 0x40200000, "Image header must be first")
+    ASSERT(_head == __KERNEL_SPACE_START, "Image header must be first")
+    ASSERT(__IMAGE_MOVE_END <= __KERNEL_SPACE_START + 0x1000, "The code that moves the image must be in its first page")
     /* QEMU loads the FDT (and an initramfs) from 0x48000000 for a 1 GiB guest. */
-    ASSERT(__KERNEL_SPACE_END < 0x48000000, "Kernel overlaps the QEMU FDT placement")
+    ASSERT(__KERNEL_IMAGE_SIZE + 0x200000 <= 0x48000000 - 0x40200000, "Kernel overlaps the QEMU FDT placement")
     /DISCARD/ : {
         *(.eh_frame*)
         *(.note .note.*)

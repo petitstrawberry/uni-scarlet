@@ -273,7 +273,7 @@ dependencies = [
 [[package]]
 name = "scarlet"
 version = "1.0.1"
-source = "git+https://github.com/petitstrawberry/Scarlet?rev=3af2dee00754eec54112210dff80926520730586#3af2dee00754eec54112210dff80926520730586"
+source = "git+https://github.com/petitstrawberry/Scarlet?rev=34234f869d75064a02282146b8ed59ff303ad18a#34234f869d75064a02282146b8ed59ff303ad18a"
 dependencies = [
  "aes",
  "ccm",
@@ -292,12 +292,12 @@ dependencies = [
 [[package]]
 name = "scarlet-abi"
 version = "1.0.0"
-source = "git+https://github.com/petitstrawberry/Scarlet?rev=3af2dee00754eec54112210dff80926520730586#3af2dee00754eec54112210dff80926520730586"
+source = "git+https://github.com/petitstrawberry/Scarlet?rev=34234f869d75064a02282146b8ed59ff303ad18a#34234f869d75064a02282146b8ed59ff303ad18a"
 
 [[package]]
 name = "scarlet-dhcp"
 version = "1.0.0"
-source = "git+https://github.com/petitstrawberry/Scarlet?rev=3af2dee00754eec54112210dff80926520730586#3af2dee00754eec54112210dff80926520730586"
+source = "git+https://github.com/petitstrawberry/Scarlet?rev=34234f869d75064a02282146b8ed59ff303ad18a#34234f869d75064a02282146b8ed59ff303ad18a"
 
 [[package]]
 name = "scarlet-modules"
