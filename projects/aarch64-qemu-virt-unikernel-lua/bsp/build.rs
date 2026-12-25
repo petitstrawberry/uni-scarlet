@@ -1,28 +1,25 @@
-//! Builds musl, Lua and the C entry point, and links them with the
-//! kernel. The logic is the shared driver in `shim/build-driver.rs`; this
-//! file only declares what this project is.
+//! Builds Lua with `uk-cc` and links it with the kernel. The logic is the
+//! shared driver in `shim/build-driver.rs`; this file only declares what this
+//! project is.
 //!
-//! Lua's library is linked wholesale (`--whole-archive`), so every
-//! standard library function the interpreter registers at startup is in
-//! the image; `libc.a` stays a lazy archive, so only the libc functions
-//! Lua reaches are linked. The interpreter object (`lua.o`, with `main`)
-//! is linked individually. The recipe output directory is named after
-//! the script: `build-lua` under OUT_DIR.
+//! `uk-cc` has linked the interpreter with musl already, so the recipe's
+//! result is the one object the image needs. The recipe output directory is
+//! named after the script: `build-lua` under OUT_DIR.
 
 fn config() -> Config {
     Config {
         arch: "aarch64",
         target: "aarch64-unknown-none-elf",
-        musl: true,
+        musl: false,
         recipes: &[(
             "build-lua.sh",
-            &["<arch>", "<musl>", "<out>"],
+            &["<sysroot>", "<out>"],
             &["TARGET_CC", "SCARLET_LUA_TARBALL"],
         )],
-        sources: &[("start", "shim/musl/start.c", &[])],
+        sources: &[],
         includes: &[],
-        whole: &["build-lua/liblua.a"],
-        link: &["build-lua/lua.o"],
+        whole: &[],
+        link: &["build-lua/lua"],
         env: &["SCARLET_MUSL_TARBALL", "SCARLET_LUA_TARBALL"],
     }
 }
