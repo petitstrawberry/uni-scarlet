@@ -13,7 +13,7 @@ fn config() -> Config {
         musl: false,
         recipes: &[(
             "build-nginx.sh",
-            &["<arch>", "<sysroot>", "<out>"],
+            &["<sysroot>", "<out>"],
             &["TARGET_CC", "SCARLET_NGINX_TARBALL"],
         )],
         sources: &[],

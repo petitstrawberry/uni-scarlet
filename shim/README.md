@@ -14,6 +14,8 @@ Demo and example programs live with the project that runs them, under its
   Its link step, [`uk-ld`](uk-ld), leaves one relocatable object for the kernel
   image to link, and fails when a function or a kernel entry is missing.
 - [`sysroot.sh`](sysroot.sh) makes the sysroot `uk-cc` runs from.
+- [`kernel-features.sh`](kernel-features.sh) lists the kernel features such an
+  application needs. The Nix build turns them on.
 - [`c/`](c/README.md) has the C declarations of the kernel's entries.
 - [`build-driver.rs`](build-driver.rs) is the shared build script every
   project's `bsp/build.rs` includes after declaring its config: it builds

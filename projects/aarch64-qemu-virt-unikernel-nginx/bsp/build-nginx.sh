@@ -3,7 +3,7 @@
 # unikernel image, as a single process serving static files, with `uk-cc` as
 # the compiler.
 #
-# Usage: build-nginx.sh <arch> <sysroot> <output directory>
+# Usage: build-nginx.sh <sysroot> <output directory>
 #
 # Environment:
 #   SCARLET_NGINX_TARBALL  nginx-1.28.0.tar.gz (the dev shell sets it)
@@ -11,9 +11,8 @@
 # Output: <out>/nginx, which the kernel image links.
 set -eu
 
-arch=${1:?architecture}
-sysroot=${2:?sysroot}
-out=${3:?output directory}
+sysroot=${1:?sysroot}
+out=${2:?output directory}
 tarball=${SCARLET_NGINX_TARBALL:?set SCARLET_NGINX_TARBALL to nginx-1.28.0.tar.gz}
 
 # Only static file serving is needed, so everything optional is off. What
@@ -71,7 +70,7 @@ chmod +x "$out/configure-cc"
 # --crossbuild names the platform instead of the build host's. The prefix is
 # the image's root.
 # shellcheck disable=SC2086
-./configure --with-cc="$out/configure-cc" --crossbuild="Linux:6.1:$arch" \
+./configure --with-cc="$out/configure-cc" --crossbuild="Linux:6.1:$(cat "$sysroot/arch")" \
     --with-cc-opt="-O2 -Wno-error" \
     --prefix=/ --error-log-path=stderr $modules \
     > "$out/configure.log" 2>&1 || { cat "$out/configure.log" >&2; exit 1; }

@@ -107,13 +107,19 @@ fn main() {
             .arg(&musl));
     }
 
+    // An application `uk-cc` has linked already, as the Nix build does in a
+    // derivation of its own. It stands for the recipe and what it leaves.
+    println!("cargo:rerun-if-env-changed=UNI_SCARLET_APP");
+    let app = std::env::var("UNI_SCARLET_APP").ok();
+
     // The sysroot with `uk-cc`, for recipes that link their application
     // themselves. It has its own musl and entry point, so such a project sets
     // `musl` to false and only links the recipe's result.
-    if config
-        .recipes
-        .iter()
-        .any(|(_, args, _)| args.iter().any(|arg| arg.contains("<sysroot>")))
+    if app.is_none()
+        && config
+            .recipes
+            .iter()
+            .any(|(_, args, _)| args.iter().any(|arg| arg.contains("<sysroot>")))
     {
         run(Command::new(shim.join("sysroot.sh"))
             .arg(config.arch)
@@ -125,7 +131,8 @@ fn main() {
     }
 
     // The project's recipe steps (SQLite, Redis, ...).
-    for (script, args, vars) in config.recipes.iter().copied() {
+    let recipes = if app.is_none() { config.recipes } else { &[] };
+    for (script, args, vars) in recipes.iter().copied() {
         let recipe_out = out.join(script.trim_end_matches(".sh"));
         let mut command = Command::new(manifest.join(script));
         for arg in args {
@@ -218,7 +225,12 @@ fn main() {
     }
 
     // Extra objects and archives.
-    for link in config.link {
+    if let Some(app) = &app {
+        println!("cargo:rustc-link-arg={app}");
+        println!("cargo:rerun-if-changed={app}");
+    }
+    let link = if app.is_none() { config.link } else { &[] };
+    for link in link {
         for path in expand_glob(link, &out) {
             println!("cargo:rustc-link-arg={path}");
         }
