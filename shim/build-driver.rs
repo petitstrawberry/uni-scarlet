@@ -22,8 +22,9 @@ struct Config {
     /// Link musl at all: false for the nolibc projects.
     musl: bool,
     /// Recipe scripts run before compiling, each `(script, args, env)`.
-    /// `<musl>` and `<out>` expand in the arguments, and `<out>` is a
-    /// directory named after the script under OUT_DIR.
+    /// `<musl>`, `<sysroot>` and `<out>` expand in the arguments. `<out>` is
+    /// a directory named after the script under OUT_DIR. `<sysroot>` is the
+    /// toolchain's sysroot (`shim/sysroot.sh`), made when a recipe names it.
     recipes: &'static [(&'static str, &'static [&'static str], &'static [&'static str])],
     /// C sources to compile, `(object name, source, activation)`. Each
     /// activation entry gates the source on the environment: `NAME` when
@@ -91,6 +92,7 @@ fn main() {
     );
     let cc = std::env::var("TARGET_CC").unwrap_or_else(|_| "clang".into());
     let musl = out.join("musl");
+    let sysroot = out.join("sysroot");
 
     // The arch flags the musl build and the applications share.
     let arch_flags: &[&str] = match config.arch {
@@ -105,6 +107,23 @@ fn main() {
             .arg(&musl));
     }
 
+    // The sysroot with `uk-cc`, for recipes that link their application
+    // themselves. It has its own musl and entry point, so such a project sets
+    // `musl` to false and only links the recipe's result.
+    if config
+        .recipes
+        .iter()
+        .any(|(_, args, _)| args.iter().any(|arg| arg.contains("<sysroot>")))
+    {
+        run(Command::new(shim.join("sysroot.sh"))
+            .arg(config.arch)
+            .arg(&sysroot));
+        println!("cargo:rerun-if-env-changed=SCARLET_LIBGCC_A");
+        for tool in ["sysroot.sh", "uk-cc", "uk-ld"] {
+            println!("cargo:rerun-if-changed={}", shim.join(tool).display());
+        }
+    }
+
     // The project's recipe steps (SQLite, Redis, ...).
     for (script, args, vars) in config.recipes.iter().copied() {
         let recipe_out = out.join(script.trim_end_matches(".sh"));
@@ -113,6 +132,7 @@ fn main() {
             command.arg(
                 arg.replace("<arch>", config.arch)
                     .replace("<musl>", &musl.display().to_string())
+                    .replace("<sysroot>", &sysroot.display().to_string())
                     .replace("<out>", &recipe_out.display().to_string()),
             );
         }
