@@ -28,13 +28,21 @@ aarch64)
     ;;
 esac
 
-# clang drops -shared for these targets, which would tell a configure script
-# that shared libraries work.
 for arg in "$@"; do
-    if [ "$arg" = -shared ]; then
+    case $arg in
+    # clang drops this for these targets, which would tell a configure script
+    # that shared libraries work.
+    -shared)
         echo "uk-cc: a unikernel has no shared libraries" >&2
         exit 1
-    fi
+        ;;
+    # libtool asks for the linker and takes the build host's when clang has
+    # no answer.
+    -print-prog-name=ld | --print-prog-name=ld)
+        command -v "${TARGET_LD:-ld.lld}"
+        exit
+        ;;
+    esac
 done
 
 # The image is linked at a fixed address and has no stack protector, whatever
