@@ -27,10 +27,66 @@ let
   toolchain = rustNix.packages.${system}.scarlet-rust-toolchain;
   root = ../.;
 
+  # What building C for the images takes.
+  cTools = [
+    pkgs.llvmPackages.clang-unwrapped
+    pkgs.llvmPackages.llvm
+    pkgs.lld
+    pkgs.gnumake
+    pkgs.gawk
+    pkgs.gnused
+    pkgs.gnutar
+    pkgs.gzip
+    pkgs.patch
+    pkgs.which
+    pkgs.getconf
+  ];
+  # The unwrapped clang by absolute path: the wrapper's injected hardening
+  # flags (e.g. -mmacos-version-min) break -Werror builds such as Redis's
+  # dependencies, and PATH order is not reliable here.
+  clang = "${pkgs.llvmPackages.clang-unwrapped}/bin/clang";
+
+  # The sysroot `uk-cc` runs from.
+  sysroot =
+    arch:
+    pkgs.runCommand "uni-scarlet-sysroot-${arch}"
+      {
+        nativeBuildInputs = cTools;
+        TARGET_CC = clang;
+        SCARLET_MUSL_TARBALL = "${musl-tarball}";
+        SCARLET_LIBGCC_A = "${libgcc-aarch64}";
+      }
+      ''
+        ${lib.fileset.toSource {
+          inherit root;
+          fileset = root + "/shim";
+        }}/shim/sysroot.sh ${arch} $out
+        rm -r $out/musl/src
+      '';
+
+  # An application linked by `uk-cc`, without the kernel. Its recipe is the
+  # project's bsp/build-<name>.sh, which leaves <name>.
+  application =
+    project:
+    { name, tarballs }:
+    pkgs.runCommand "uni-scarlet-${name}"
+      (
+        {
+          nativeBuildInputs = cTools ++ [ pkgs.python3 ];
+          TARGET_CC = clang;
+        }
+        // tarballs
+      )
+      ''
+        sh ${root + "/projects/${project}/bsp/build-${name}.sh"} \
+          ${sysroot (lib.head (lib.splitString "-" project))} $PWD/build
+        install -D build/${name} $out/app
+      '';
+
   # A project with what its BSP reads: the shim and the target specifications.
   # Its runner (tools/) is left out, so editing how it runs rebuilds nothing.
   source =
-    project: features:
+    project: features: app:
     let
       tree = lib.fileset.toSource {
       inherit root;
@@ -47,8 +103,21 @@ let
     };
     in
     # The kernel features the image links, which `cargo scarlet build` adds by
-    # itself and the frozen Nix build only reports.
-    if features == [ ] then
+    # itself and the frozen Nix build only reports. An application linked by
+    # `uk-cc` says which they are; for the others the project lists them.
+    if app != null then
+      pkgs.runCommand "uni-scarlet-${project}-source" { nativeBuildInputs = cTools; } ''
+        cp -r ${tree} $out
+        chmod -R u+w $out
+        manifest=$out/projects/${project}/scarlet.toml
+        for feature in $(sh ${root + "/shim/kernel-features.sh"} ${app}/app \
+            ${lib.head (lib.attrValues (kernelBindings project))}/kernel/Cargo.toml); do
+          grep -q "^features = .*[ {]$feature = " $manifest && continue
+          sed -i "s/^features = { /features = { $feature = true, /" $manifest
+          grep -q "$feature = true" $manifest
+        done
+      ''
+    else if features == [ ] then
       tree
     else
       pkgs.runCommand "uni-scarlet-${project}-source" { } ''
@@ -131,10 +200,13 @@ let
       # Kernel features beyond scarlet.toml's: a build that misses one says
       # which, as "the image links ..., which needs kernel feature ...".
       features ? [ ],
+      # The application, for a project whose recipe uses `uk-cc`.
+      app ? null,
       name ? project,
     }:
     let
-      src = source project features;
+      linked = if app == null then null else application project app;
+      src = source project features linked;
       sources = vendor "uni-scarlet-${project}" (root + "/projects/${project}/bsp/Cargo.lock");
       kernel = scarlet-sdk.lib.mkKernel {
         inherit pkgs sdk toolchain;
@@ -152,33 +224,22 @@ let
     kernel.overrideAttrs (
       prev:
       {
-        nativeBuildInputs = (prev.nativeBuildInputs or [ ]) ++ [
-          pkgs.llvmPackages.clang-unwrapped
-          pkgs.llvmPackages.llvm
-          pkgs.lld
-          pkgs.gnumake
-          pkgs.gawk
-          pkgs.gnused
-          pkgs.gnutar
-          pkgs.gzip
-          pkgs.patch
-          pkgs.which
-        ];
-        # The unwrapped clang by absolute path: the wrapper's injected
-        # hardening flags (e.g. -mmacos-version-min) break -Werror builds
-        # such as Redis's dependencies, and PATH order is not reliable here.
-        TARGET_CC = "${pkgs.llvmPackages.clang-unwrapped}/bin/clang";
+        nativeBuildInputs = (prev.nativeBuildInputs or [ ]) ++ cTools;
+        TARGET_CC = clang;
         UNI_SCARLET_SHIM = "${src}/shim";
-        SCARLET_MUSL_TARBALL = "${musl-tarball}";
-        SCARLET_SQLITE_TARBALL = "${sqlite-tarball}";
-        SCARLET_REDIS_TARBALL = "${redis-tarball}";
-        SCARLET_DROPBEAR_TARBALL = "${dropbear-tarball}";
-        SCARLET_LIBEVENT_TARBALL = "${libevent-tarball}";
-        SCARLET_MEMCACHED_TARBALL = "${memcached-tarball}";
-        SCARLET_NGINX_TARBALL = "${nginx-tarball}";
-        SCARLET_LUA_TARBALL = "${lua-tarball}";
-        SCARLET_LIBGCC_A = "${libgcc-aarch64}";
       }
+      // (
+        if linked != null then
+          { UNI_SCARLET_APP = "${linked}/app"; }
+        else
+          {
+            SCARLET_MUSL_TARBALL = "${musl-tarball}";
+            SCARLET_SQLITE_TARBALL = "${sqlite-tarball}";
+            SCARLET_REDIS_TARBALL = "${redis-tarball}";
+            SCARLET_DROPBEAR_TARBALL = "${dropbear-tarball}";
+            SCARLET_LIBGCC_A = "${libgcc-aarch64}";
+          }
+      )
       // env
     );
 
@@ -274,26 +335,31 @@ let
     };
     aarch64-qemu-virt-unikernel-lua = {
       target = "aarch64-unknown-none-elf-linux-boot";
-      features = [
-        "unikernel-fs"
-      ];
+      app = {
+        name = "lua";
+        tarballs = {
+          SCARLET_LUA_TARBALL = "${lua-tarball}";
+        };
+      };
     };
     aarch64-qemu-virt-unikernel-nginx = {
       target = "aarch64-unknown-none-elf-linux-boot";
-      features = [
-        "unikernel-fs"
-        "unikernel-local-sockets"
-        "unikernel-network"
-      ];
+      app = {
+        name = "nginx";
+        tarballs = {
+          SCARLET_NGINX_TARBALL = "${nginx-tarball}";
+        };
+      };
     };
     aarch64-qemu-virt-unikernel-memcached = {
       target = "aarch64-unknown-none-elf-linux-boot";
-      features = [
-        "unikernel-fs"
-        "unikernel-local-sockets"
-        "unikernel-network"
-        "unikernel-scheduler"
-      ];
+      app = {
+        name = "memcached";
+        tarballs = {
+          SCARLET_MEMCACHED_TARBALL = "${memcached-tarball}";
+          SCARLET_LIBEVENT_TARBALL = "${libevent-tarball}";
+        };
+      };
     };
     aarch64-qemu-virt-unikernel-dropbear = {
       target = "aarch64-unknown-none-elf-linux-boot";

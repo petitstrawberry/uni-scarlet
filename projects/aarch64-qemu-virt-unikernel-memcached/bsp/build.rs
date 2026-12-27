@@ -1,33 +1,26 @@
-//! Builds musl, memcached (with libevent) and the C entry point, and links
-//! them with the kernel. The logic is the shared driver in
-//! `shim/build-driver.rs`; this file only declares what this project is.
+//! Builds memcached and libevent with `uk-cc` and links it with the kernel. The logic is
+//! the shared driver in `shim/build-driver.rs`; this file only declares what
+//! this project is.
 //!
-//! memcached's own objects are linked individually. The libevent archive
-//! is linked wholesale (`--whole-archive`), so the event backends libevent
-//! registers are in the image even where nothing references them directly;
-//! `libc.a` stays a lazy archive, so only the libc functions memcached
-//! reaches are linked. The recipe output directory is named after the
+//! `uk-cc` has linked them with musl already, so the recipe's result is the
+//! one object the image needs. The recipe output directory is named after the
 //! script: `build-memcached` under OUT_DIR.
 
 fn config() -> Config {
     Config {
         arch: "aarch64",
         target: "aarch64-unknown-none-elf",
-        musl: true,
+        musl: false,
         recipes: &[(
             "build-memcached.sh",
-            &["<arch>", "<musl>", "<out>"],
-            &["TARGET_CC"],
+            &["<sysroot>", "<out>"],
+            &["TARGET_CC", "SCARLET_MEMCACHED_TARBALL", "SCARLET_LIBEVENT_TARBALL"],
         )],
-        sources: &[("start", "shim/musl/start.c", &[])],
+        sources: &[],
         includes: &[],
-        whole: &["build-memcached/libevent/libevent.a"],
-        link: &["build-memcached/memcached/*"],
-        env: &[
-            "SCARLET_MUSL_TARBALL",
-            "SCARLET_MEMCACHED_TARBALL",
-            "SCARLET_LIBEVENT_TARBALL",
-        ],
+        whole: &[],
+        link: &["build-memcached/memcached"],
+        env: &["SCARLET_MUSL_TARBALL", "SCARLET_MEMCACHED_TARBALL", "SCARLET_LIBEVENT_TARBALL"],
     }
 }
 

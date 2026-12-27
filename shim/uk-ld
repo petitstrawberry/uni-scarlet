@@ -1,0 +1,74 @@
+#!/bin/sh
+# The link step of `uk-cc`: link an application with musl, without the kernel.
+#
+# 1. Link it for real against the names of the kernel's entries. A function
+#    nothing provides is an error here, by name, so a configure test gets the
+#    right answer and a system call the kernel has no entry for is found
+#    before the kernel is built.
+# 2. Link the same inputs into one relocatable object, with only what the
+#    program reaches.
+# 3. Make every symbol but the entry point local. The application keeps its
+#    own memcpy, math functions and Rust runtime, and none of them can clash
+#    with the kernel's.
+#
+# What stays undefined are the kernel's entries the application needs:
+# `llvm-nm -u <output>` lists them.
+#
+# Environment:
+#   TARGET_LD       ld.lld (default: ld.lld)
+#   TARGET_OBJCOPY  llvm-objcopy (default: llvm-objcopy)
+set -eu
+
+bin=$(cd "$(dirname "$0")" && pwd)
+sysroot=$(dirname "$bin")
+ld=${TARGET_LD:-ld.lld}
+objcopy=${TARGET_OBJCOPY:-llvm-objcopy}
+entry=scarlet_unikernel_start_c
+
+for arg in "$@"; do
+    case $arg in
+    -r | --relocatable)
+        exec "$ld" "$@"
+        ;;
+    esac
+done
+
+# Take the output name, and drop what says how an executable is laid out or
+# loaded: the kernel image's link decides that.
+output=a.out
+count=$#
+while [ "$count" -gt 0 ]; do
+    arg=$1
+    shift
+    count=$((count - 1))
+    case $arg in
+    -o | -e | --entry | -z | -dynamic-linker | --dynamic-linker | -Map | -soname | -rpath)
+        if [ "$count" -eq 0 ]; then
+            echo "uk-ld: $arg needs an argument" >&2
+            exit 1
+        fi
+        [ "$arg" = -o ] && output=$1
+        shift
+        count=$((count - 1))
+        ;;
+    -pie | --pie | -no-pie | --no-pie | -static | -Bstatic | -Bdynamic) ;;
+    -s | -S | --strip-all | --strip-debug | --gc-sections | --no-gc-sections) ;;
+    --eh-frame-hdr | --build-id* | --hash-style=* | --icf=* | --entry=*) ;;
+    -E | -export-dynamic | --export-dynamic | -Map=* | --dynamic-linker=*) ;;
+    *) set -- "$@" "$arg" ;;
+    esac
+done
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+set -- "$@" -L"$sysroot/lib" "$sysroot/lib/start.o" "$sysroot/musl/lib/libc.a"
+[ -f "$sysroot/lib/libgcc.a" ] && set -- "$@" "$sysroot/lib/libgcc.a"
+
+"$ld" --gc-sections -e "$entry" -o "$work/check" "$@" "$sysroot/lib/kernel.ld"
+[ "$output" = /dev/null ] && exit 0
+"$ld" -r --gc-sections -e "$entry" -o "$work/linked.o" "$@"
+"$objcopy" --keep-global-symbol="$entry" "$work/linked.o" "$work/app"
+# Build systems expect a linked program to be executable.
+chmod +x "$work/app"
+mv -f "$work/app" "$output"

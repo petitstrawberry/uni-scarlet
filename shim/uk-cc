@@ -1,0 +1,56 @@
+#!/bin/sh
+# C compiler for Scarlet unikernel applications: clang with the sysroot
+# `sysroot.sh` makes. It is used like any cross compiler:
+#
+#   make CC=<sysroot>/bin/uk-cc
+#
+# Compiling gives ordinary objects. Linking gives the whole application as one
+# relocatable object that the kernel image links; `uk-ld` does that step.
+#
+# Environment:
+#   TARGET_CC  clang (default: clang)
+set -eu
+
+bin=$(cd "$(dirname "$0")" && pwd)
+sysroot=$(dirname "$bin")
+arch=$(cat "$sysroot/arch")
+
+case $arch in
+riscv64)
+    flags="--target=riscv64-unknown-none-elf -march=rv64imac -mabi=lp64 -mcmodel=medany"
+    ;;
+aarch64)
+    flags="--target=aarch64-unknown-none-elf"
+    ;;
+*)
+    echo "uk-cc: unsupported architecture $arch" >&2
+    exit 1
+    ;;
+esac
+
+for arg in "$@"; do
+    case $arg in
+    # clang drops this for these targets, which would tell a configure script
+    # that shared libraries work.
+    -shared)
+        echo "uk-cc: a unikernel has no shared libraries" >&2
+        exit 1
+        ;;
+    # libtool asks for the linker and takes the build host's when clang has
+    # no answer.
+    -print-prog-name=ld | --print-prog-name=ld)
+        command -v "${TARGET_LD:-ld.lld}"
+        exit
+        ;;
+    esac
+done
+
+# The image is linked at a fixed address and has no stack protector, whatever
+# a build system asks for, so those flags come last.
+# shellcheck disable=SC2086
+exec "${TARGET_CC:-clang}" $flags -Qunused-arguments \
+    -nostdlibinc -isystem "$sysroot/musl/include" \
+    -ffunction-sections -fdata-sections -fno-common \
+    "$@" \
+    -fno-pic -fno-pie -fno-stack-protector \
+    -nostdlib --ld-path="$bin/uk-ld"
