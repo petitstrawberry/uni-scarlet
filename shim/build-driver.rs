@@ -112,6 +112,22 @@ fn main() {
     println!("cargo:rerun-if-env-changed=UNI_SCARLET_APP");
     let app = std::env::var("UNI_SCARLET_APP").ok();
 
+    // What `uk build` says about the image: its kernel features, which
+    // `src/main.rs` reads as `cfg(kernel = "...")` to choose drivers, and the
+    // size of the initial thread's stack, which `lds/*.ld` reads.
+    println!("cargo:rustc-check-cfg=cfg(kernel, values(any()))");
+    println!("cargo:rerun-if-env-changed=UNI_SCARLET_FEATURES");
+    for feature in std::env::var("UNI_SCARLET_FEATURES")
+        .unwrap_or_default()
+        .split_whitespace()
+    {
+        println!("cargo:rustc-cfg=kernel=\"{feature}\"");
+    }
+    println!("cargo:rerun-if-env-changed=UNI_SCARLET_STACK_KIB");
+    if let Ok(size) = std::env::var("UNI_SCARLET_STACK_KIB") {
+        println!("cargo:rustc-link-arg=--defsym=APPLICATION_STACK_SIZE={size}K");
+    }
+
     // The sysroot with `uk-cc`, for recipes that link their application
     // themselves. It has its own musl and entry point, so such a project sets
     // `musl` to false and only links the recipe's result.
