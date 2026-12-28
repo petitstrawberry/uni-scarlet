@@ -95,6 +95,47 @@ jobs:
           cargo scarlet run --project projects/${{ matrix.project }} --release
         '
 
+  # The command line tool (cli/): a C program built and booted with nothing
+  # but `uk`.
+  uk:
+    name: uk-${{ matrix.board }} (${{ matrix.kernel }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        kernel: ${{ github.event_name == 'pull_request' && fromJSON('["pinned"]') || fromJSON('["pinned", "scarlet-dev"]') }}
+        board:
+          - aarch64-qemu-virt
+          - riscv64-qemu-virt
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Check out Scarlet dev
+      if: matrix.kernel == 'scarlet-dev'
+      uses: actions/checkout@v4
+      with:
+        repository: petitstrawberry/Scarlet
+        ref: dev
+        path: scarlet
+
+    - name: Use the Scarlet dev kernel
+      if: matrix.kernel == 'scarlet-dev'
+      run: |
+        sed -i 's|^source = .*|source = { path = "../../scarlet/kernel" }|' boards/${{ matrix.board }}/scarlet.toml
+        grep -n '^source' boards/${{ matrix.board }}/scarlet.toml
+
+    - uses: cachix/install-nix-action@v31
+      with:
+        github_access_token: ${{ secrets.GITHUB_TOKEN }}
+        extra_nix_config: |
+          accept-flake-config = true
+          extra-substituters = https://scarlet-rust-toolchain.cachix.org
+          extra-trusted-public-keys = scarlet-rust-toolchain.cachix.org-1:p+coBExi0nNTIvWF/oM9H9/1/GhwFtqGZ2Vs+4pYl6o=
+
+    # The tool in the checkout, whose board may name the dev kernel.
+    - name: Test
+      run: nix develop .#default --command cli/test.sh cli/uk ${{ matrix.board }}
+
   # The same images built by Nix alone (nix/images.nix), against the pinned
   # kernel.
   nix:

@@ -115,6 +115,20 @@
             rustNix = scarlet-rust-toolchain;
             sdk = cargo-scarlet;
           };
+
+          # The command line tool, with what it builds images from (cli/).
+          uk = pkgs.runCommand "uk" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+            share=$out/share/uni-scarlet
+            mkdir -p "$share" "$out/bin"
+            cp -r ${./cli} "$share/cli"
+            cp -r ${./shim} "$share/shim"
+            cp -r ${./boards} "$share/boards"
+            cp -r ${./targets} "$share/targets"
+            chmod -R u+w "$share"
+            patchShebangs --build "$share/cli"
+            ln -s "$share/cli/uk" "$out/bin/uk"
+            ln -s "$share/cli/uk" "$out/bin/uk-cc"
+          '';
         in
         {
           inherit images;
@@ -122,6 +136,7 @@
             packages = [
               rustToolchain
               cargo-scarlet
+              uk
 
               # musl and the applications are C, built with clang for the
               # kernel's targets.
@@ -135,7 +150,7 @@
               pkgs.gzip
               pkgs.patch
 
-              # Running the images: tools/run.sh of each project.
+              # Running the images: uk and tools/run.sh of each project.
               pkgs.qemu
               pkgs.coreutils
               pkgs.cpio
