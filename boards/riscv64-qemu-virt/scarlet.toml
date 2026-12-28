@@ -1,0 +1,16 @@
+schema_version = 2
+
+[project]
+name = "uni-scarlet-riscv64-qemu-virt"
+
+[bsp]
+path = "bsp"
+package = "scarlet"
+
+# `uk build` adds the features the application links, and the ones its uk.toml
+# names (Scarlet: docs/kernel/unikernel.md).
+[bsp.kernel]
+source = { git = "https://github.com/petitstrawberry/Scarlet", rev = "216f515853faaff1dae7fc97308ba79b49b8d4b5" }
+features = { linux-boot = true, unikernel = true, abi-linux = true }
+
+[modules]
