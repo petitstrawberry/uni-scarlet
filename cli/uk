@@ -1,0 +1,619 @@
+#!/usr/bin/env python3
+"""Build and run Scarlet unikernels.
+
+uk new <directory>          start a C project
+uk cc <arguments>           the C compiler, for a build system's CC
+uk build [application]      make a bootable image of an application
+uk run [application]        make the image and boot it on QEMU
+
+An application is what `uk cc` links. Without one, `uk build` and `uk run`
+read uk.toml in this directory or one above it. See cli/README.md.
+"""
+
+import argparse
+import contextlib
+import fcntl
+import hashlib
+import os
+import platform
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_BOARD = "aarch64-qemu-virt"
+ENTRY = "scarlet_unikernel_start_c"
+# The ELF e_machine of each board's applications.
+BOARDS = {"aarch64-qemu-virt": 183, "riscv64-qemu-virt": 243}
+# The kernel takes a 512 MiB heap in one piece, and on RISC-V QEMU loads the
+# initramfs into the middle of the first 1 GiB.
+MEMORY_MIB = {"aarch64-qemu-virt": 1024, "riscv64-qemu-virt": 2048}
+# The kernel's handlers run on the application's stack.
+MIN_STACK_KIB = 64
+# What shim/musl/start.c keeps of the command line.
+MAX_CMDLINE = 1023
+MAX_WORDS = 31
+# How much of a failed build's output is shown.
+LOG_LINES = 60
+
+
+class Error(Exception):
+    pass
+
+
+def say(message):
+    print(f"uk: {message}", file=sys.stderr)
+
+
+def tool(*command, **options):
+    """Run a tool; its failure is ours, and it has said why."""
+    command = [str(word) for word in command]
+    try:
+        status = subprocess.run(command, **options).returncode
+    except FileNotFoundError:
+        raise Error(f"{command[0]} not found; run uk in the dev shell (nix develop)")
+    if status != 0:
+        raise Error(f"{Path(command[0]).name} failed")
+
+
+def logged(log, *command, **options):
+    """Run a tool, and show what it printed only if it fails."""
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with open(log, "w") as file:
+        try:
+            tool(*command, stdout=file, stderr=file, **options)
+        except Error as error:
+            file.flush()
+            lines = log.read_text(errors="replace").splitlines()
+            print("\n".join(lines[-LOG_LINES:]), file=sys.stderr)
+            raise Error(f"{error}; all of its output is in {log}")
+
+
+def output(*command):
+    command = [str(word) for word in command]
+    try:
+        done = subprocess.run(command, capture_output=True, text=True)
+    except FileNotFoundError:
+        raise Error(f"{command[0]} not found; run uk in the dev shell (nix develop)")
+    if done.returncode != 0:
+        raise Error(f"{Path(command[0]).name} failed: {done.stderr.strip()}")
+    return done.stdout
+
+
+# --- The cache: the sysroots and one build tree for each board ---------------
+
+
+def cache():
+    base = os.environ.get("UK_CACHE")
+    if base:
+        return Path(base).absolute()
+    base = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
+    return Path(base) / "uni-scarlet"
+
+
+@contextlib.contextmanager
+def lock(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        yield
+
+
+def files(directory):
+    return sorted(path for path in directory.rglob("*") if path.is_file())
+
+
+def sysroot(board):
+    """The sysroot `uk-cc` runs from, made when the shim has changed."""
+    arch = board.split("-")[0]
+    shim = ROOT / "shim"
+    key = hashlib.sha256()
+    for path in [shim / "sysroot.sh", shim / "uk-cc", shim / "uk-ld"] + files(shim / "musl") + files(shim / "c"):
+        key.update(f"{path.relative_to(shim)}\0".encode() + path.read_bytes())
+    for name in ("SCARLET_MUSL_TARBALL", "SCARLET_LIBGCC_A", "TARGET_CC"):
+        key.update(f"{name}={os.environ.get(name, '')}\0".encode())
+    made = cache() / f"sysroot-{arch}-{key.hexdigest()[:16]}"
+    if made.is_dir():
+        return made
+    with lock(cache() / f"sysroot-{arch}.lock"):
+        if made.is_dir():
+            return made
+        say(f"making the {arch} sysroot")
+        work = Path(tempfile.mkdtemp(prefix="sysroot-", dir=cache()))
+        try:
+            logged(cache() / f"sysroot-{arch}.log", shim / "sysroot.sh", arch, work / "sysroot")
+            shutil.rmtree(work / "sysroot/musl/src", ignore_errors=True)
+            (work / "sysroot").rename(made)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+    return made
+
+
+def update(path, data, executable=0):
+    """Write a file if it differs, so that cargo rebuilds only what changed."""
+    if not path.is_file() or path.read_bytes() != data:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        path.chmod(0o644 | executable)
+
+
+def stage(board):
+    """A writable copy of the board's project and what it builds with, laid out
+    as in the repository."""
+    tree = cache() / board
+    project = tree / "boards" / board
+    skip = {".scarlet", "target", "scarlet.local.toml", ".scarlet-operation.lock"}
+    for source in (ROOT / "shim", ROOT / "targets", ROOT / "boards" / board):
+        for path in files(source):
+            relative = path.relative_to(ROOT)
+            # The manifest is written with the image's features.
+            if skip.isdisjoint(relative.parts) and relative.name != "scarlet.toml":
+                update(tree / relative, path.read_bytes(), path.stat().st_mode & 0o111)
+    return tree, project
+
+
+# --- Projects ----------------------------------------------------------------
+
+SETTINGS = {
+    "app": str,
+    "build": str,
+    "board": str,
+    "stack-size-kib": int,
+    "features": list,
+    "run": dict,
+}
+RUN_SETTINGS = {
+    "root": str,
+    "args": list,
+    "env": dict,
+    "publish": list,
+    "memory-mib": int,
+}
+
+
+def check(table, known, where):
+    for name, value in table.items():
+        if name not in known:
+            raise Error(f"{where}: unknown setting {name}; known: {', '.join(known)}")
+        if type(value) is not known[name]:
+            raise Error(f"{where}: {name} must be a {known[name].__name__}")
+        if known[name] is list and not all(isinstance(item, str) for item in value):
+            raise Error(f"{where}: {name} must be a list of strings")
+
+
+def find_project():
+    here = Path.cwd()
+    for directory in [here, *here.parents]:
+        manifest = directory / "uk.toml"
+        if manifest.is_file():
+            try:
+                settings = tomllib.loads(manifest.read_text())
+            except tomllib.TOMLDecodeError as error:
+                raise Error(f"{manifest}: {error}")
+            check(settings, SETTINGS, manifest)
+            check(settings.get("run", {}), RUN_SETTINGS, f"{manifest} [run]")
+            if "app" not in settings:
+                raise Error(f"{manifest}: app is missing: the file `uk cc` links")
+            return directory, settings
+    raise Error("no application given, and no uk.toml here or above")
+
+
+def known_board(board):
+    if board not in BOARDS:
+        raise Error(f"unknown board {board}; known: {', '.join(BOARDS)}")
+    return board
+
+
+def load(options):
+    """The application to build, and the settings of the image."""
+    if options.app:
+        return Path(options.app).absolute(), {}, Path.cwd()
+    directory, settings = find_project()
+    board = known_board(settings.get("board", DEFAULT_BOARD))
+    if "build" in settings:
+        environment = compiler_environment(board)
+        say(settings["build"])
+        tool("sh", "-c", settings["build"], cwd=directory, env=environment, stdout=sys.stderr)
+    return directory / settings["app"], settings, directory
+
+
+def compiler_environment(board):
+    """What a build system needs to find the toolchain."""
+    made = sysroot(board)
+    environment = dict(os.environ, UK_SYSROOT=str(made), CC="uk-cc", AR="llvm-ar", RANLIB="llvm-ranlib")
+    environment["PATH"] = f"{made / 'bin'}{os.pathsep}{environment['PATH']}"
+    return environment
+
+
+# --- Commands ----------------------------------------------------------------
+
+
+def cc(arguments):
+    board = known_board(os.environ.get("UK_BOARD", DEFAULT_BOARD))
+    compiler = str(sysroot(board) / "bin/uk-cc")
+    os.execv(compiler, [compiler, *arguments])
+
+
+def board_of(app):
+    """The board an application is for, from its ELF header."""
+    try:
+        with open(app, "rb") as file:
+            header = file.read(20)
+    except OSError as error:
+        raise Error(f"{app}: {error.strerror}")
+    # A relocatable (e_type 1) 64-bit little-endian ELF file.
+    if len(header) == 20 and header[:6] == b"\x7fELF\x02\x01" and header[16:18] == b"\x01\x00":
+        machine = int.from_bytes(header[18:20], "little")
+        for board, expected in BOARDS.items():
+            defined = output("llvm-nm", "--defined-only", "--extern-only", app) if machine == expected else ""
+            if any(line.split()[-1:] == [ENTRY] for line in defined.splitlines()):
+                return board
+    raise Error(f"{app} is not an application linked by `uk cc`")
+
+
+class Image:
+    def __init__(self, options):
+        app, settings, self.directory = load(options)
+        self.app = app
+        self.run = settings.get("run", {})
+        self.release = options.release
+        self.verbose = options.verbose
+        self.board = board_of(app)
+        if settings and self.board != settings.get("board", DEFAULT_BOARD):
+            raise Error(f"{app} was built for {self.board}, not for the board uk.toml names")
+        self.stack = settings.get("stack-size-kib")
+        if self.stack is not None and self.stack < MIN_STACK_KIB:
+            raise Error(f"stack-size-kib must be at least {MIN_STACK_KIB}")
+        self.features = settings.get("features", [])
+
+    def build(self, result):
+        """Link the application with the kernel and leave the image in `result`."""
+        with lock(cache() / f"{self.board}.lock"):
+            tree, project = stage(self.board)
+            source = ROOT / "boards" / self.board
+            manifest = (source / "scarlet.toml").read_text()
+            # The kernel's manifest says which feature each entry needs.
+            pinned = tomllib.loads(manifest)["bsp"]["kernel"]["source"]
+            if "path" in pinned:
+                # A kernel being worked on: the lock files are for the pin.
+                locked = []
+                checkout = (source / pinned["path"]).resolve()
+                manifest = manifest.replace(f'"{pinned["path"]}"', f'"{checkout}"')
+                kernel = checkout / "Cargo.toml"
+            else:
+                locked = ["--locked"]
+                kernel = pinned_manifest(tree, pinned)
+            needed = output("sh", ROOT / "shim/kernel-features.sh", self.app, kernel).split()
+            self.features = sorted({*needed, *self.features})
+            added = "".join(f", {feature} = true" for feature in self.features)
+            update(project / "scarlet.toml", re.sub(r"(?m)^(features = \{.*?) \}$", rf"\1{added} }}", manifest).encode())
+            staged = tree / "app"
+            update(staged, self.app.read_bytes())
+
+            environment = dict(os.environ, UNI_SCARLET_APP=str(staged), UNI_SCARLET_FEATURES=" ".join(self.features))
+            environment.pop("UNI_SCARLET_STACK_KIB", None)
+            if self.stack is not None:
+                environment["UNI_SCARLET_STACK_KIB"] = str(self.stack)
+            say(f"building {self.app.name} for {self.board} with {' '.join(self.features) or 'no kernel component'}")
+            command = ["cargo", "scarlet", "build", *locked, "--project", project]
+            command += ["--release"] if self.release else []
+            if self.verbose:
+                tool(*command, env=environment)
+            else:
+                logged(tree / "log", *command, env=environment)
+            target = next(path for path in (project / "bsp/target").iterdir() if path.name.endswith("-linux-boot"))
+            built = target / ("release" if self.release else "debug") / "scarlet"
+            output("llvm-strip", "-o", result, built)
+        return result
+
+
+def pinned_manifest(tree, source):
+    """The manifest of the kernel a board pins, which cargo has yet to fetch
+    when a board is built for the first time."""
+    kept = tree / f"kernel-{source['rev']}.toml"
+    if not kept.is_file():
+        say("fetching the Scarlet kernel")
+        with tempfile.TemporaryDirectory(dir=tree) as work:
+            git = ["git", "-C", work]
+            tool("git", "init", "--quiet", "--bare", work)
+            tool(*git, "fetch", "--quiet", "--depth=1", "--filter=blob:none", source["git"], source["rev"])
+            update(kept, output(*git, "show", "FETCH_HEAD:kernel/Cargo.toml").encode())
+    return kept
+
+
+def build(options):
+    image = Image(options)
+    result = Path(options.output) if options.output else image.app.with_name(image.app.name + ".elf")
+    image.build(result)
+    print(f"{result}: {result.stat().st_size:,} bytes")
+
+
+def accelerator(qemu, board):
+    """The host's CPU where that is possible, as in the projects' runners."""
+    chosen = os.environ.get("SCARLET_QEMU_ACCEL")
+    if chosen:
+        return chosen
+    candidate = None
+    host = (platform.system(), platform.machine())
+    if board.startswith("aarch64"):
+        if host == ("Darwin", "arm64") and output("sysctl", "-n", "kern.hv_support").strip() == "1":
+            candidate = "hvf"
+        if host == ("Linux", "aarch64") and os.access("/dev/kvm", os.R_OK | os.W_OK):
+            candidate = "kvm"
+    if candidate and candidate in output(qemu, "-accel", "help").split():
+        return candidate
+    return "tcg"
+
+
+def command_line(network, environment, arguments):
+    words = ["ip=10.0.2.15", "mask=255.255.255.0", "gw=10.0.2.2"] if network else []
+    words += environment + ["--"] + arguments
+    line = " ".join(words)
+    for word in environment + arguments:
+        if not word or re.search(r"\s", word):
+            raise Error(f"the boot command line cannot carry {word!r}: an argument must have no space and not be empty")
+    if len(arguments) > MAX_WORDS or len(environment) > MAX_WORDS or len(line.encode()) > MAX_CMDLINE:
+        raise Error(f"too many arguments: at most {MAX_WORDS}, and {MAX_CMDLINE} bytes in all")
+    return line
+
+
+def run(options, arguments):
+    image = Image(options)
+    settings = image.run
+    root = Path(options.root) if options.root else None
+    if root is None and "root" in settings:
+        root = image.directory / settings["root"]
+    if root is not None and not root.is_dir():
+        raise Error(f"{root} is not a directory")
+    if arguments is None:
+        arguments = settings.get("args", [])
+    environment = [f"{name}={value}" for name, value in settings.get("env", {}).items()] + options.env
+    if not all(re.match(r"[^=]+=", word) for word in environment):
+        raise Error("--env takes NAME=value")
+    forwards = []
+    for publish in options.publish or settings.get("publish", []):
+        ports = re.fullmatch(r"(\d+):(\d+)", publish)
+        if not ports:
+            raise Error(f"publish takes HOST:GUEST ports, not {publish}")
+        forwards.append(f",hostfwd=tcp:127.0.0.1:{ports[1]}-:{ports[2]}")
+    memory = options.memory or settings.get("memory-mib", MEMORY_MIB[image.board])
+
+    with tempfile.TemporaryDirectory(prefix="uk-") as work:
+        work = Path(work)
+        kernel = image.build(work / "image.elf")
+        network = "unikernel-network" in image.features
+        if forwards and not network:
+            raise Error("the application uses no sockets, so there is no port to publish")
+        arch = image.board.split("-")[0]
+        qemu = f"qemu-system-{arch}"
+        accel = accelerator(qemu, image.board)
+        command = [qemu, "-accel", accel, "-m", str(memory), "-smp", "1", "-nographic", "--no-reboot"]
+        if arch == "aarch64":
+            # QEMU passes the device tree only to a Linux arm64 Image.
+            output("llvm-objcopy", "-O", "binary", kernel, work / "Image")
+            kernel = work / "Image"
+            command += ["-machine", "virt,gic-version=3", "-cpu", "max" if accel.startswith("tcg") else "host"]
+        else:
+            command += ["-machine", "virt", "-bios", "default"]
+        command += ["-global", "virtio-mmio.force-legacy=false", "-device", "virtio-rng-device"]
+        if network:
+            command += ["-netdev", "user,id=net0" + "".join(forwards), "-device", "virtio-net-device,netdev=net0"]
+        if root is not None:
+            if "unikernel-fs" not in image.features:
+                say("the application opens no files, so --root has no effect")
+            listing = subprocess.run(["find", "."], cwd=root, capture_output=True, check=True).stdout
+            names = b"\n".join(sorted(listing.splitlines())) + b"\n"
+            with open(work / "initramfs", "wb") as file:
+                tool("cpio", "-o", "-H", "newc", "--quiet", cwd=root, input=names, stdout=file)
+            command += ["-initrd", str(work / "initramfs")]
+        command += ["-kernel", str(kernel), "-append", command_line(network, environment, arguments)]
+        say(f"booting on {accel} (Ctrl-A X stops it)")
+        return boot(command, options.timeout, options.verbose)
+
+
+def boot(command, limit, verbose):
+    """Run QEMU, show the console and return the application's exit status.
+
+    QEMU cannot pass the status on, so it is read from the console. What the
+    kernel prints before it enters the application and after the application
+    exits is shown only if asked for, or if the application did not exit."""
+    try:
+        qemu = subprocess.Popen(command, stdout=subprocess.PIPE)
+    except FileNotFoundError:
+        raise Error(f"{command[0]} not found; run uk in the dev shell (nix develop)")
+    ended = {}
+
+    def stop(why):
+        ended.setdefault("why", why)
+        qemu.terminate()
+
+    timers = []
+
+    def stop_after(seconds, why):
+        timer = threading.Timer(seconds, stop, [why])
+        timer.daemon = True
+        timer.start()
+        timers.append(timer)
+
+    if limit:
+        stop_after(limit, f"stopped after {limit:g} seconds")
+    # QEMU gets Ctrl-C too, or passes it on as input when it has a terminal.
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    console = Console(verbose, on_panic=lambda: stop_after(1, "the kernel or the application crashed"))
+    try:
+        while chunk := os.read(qemu.stdout.fileno(), 65536):
+            console.feed(chunk)
+        qemu.wait()
+    finally:
+        for timer in timers:
+            timer.cancel()
+        # We are to stop, or nobody reads the console.
+        qemu.terminate()
+        qemu.wait()
+    console.close()
+    if console.status is None:
+        raise Error(ended.get("why", "the image stopped before the application exited"))
+    return console.status
+
+
+class Console:
+    """The image's console: what the kernel says about the application is read
+    from it, and what the application prints is passed on as it comes."""
+
+    ENTERED = re.compile(rb"\[unikernel\] entering linked application\r*\n")
+    EXITED = re.compile(rb"\[unikernel\] Linux exit_group status (\d+)\r*\n")
+    EXIT_MARK = b"[unikernel] Linux exit_group status "
+    # The kernel stops there without ending QEMU.
+    PANIC = re.compile(rb"[\r\n](?:\[Scarlet Kernel\] panic|Kernel (?:data|instruction) abort):")
+
+    def __init__(self, verbose, on_panic):
+        self.verbose = verbose
+        self.on_panic = on_panic
+        self.panicked = False
+        self.entered = False
+        self.status = None
+        self.waiting = b""  # read, and not shown yet
+        self.recent = b"\n"
+
+    def show(self, data):
+        sys.stdout.buffer.write(data)
+        sys.stdout.buffer.flush()
+
+    def feed(self, chunk):
+        if self.verbose:
+            self.show(chunk)
+        self.recent = (self.recent + chunk)[-len(chunk) - 32 :]
+        if not self.panicked and self.PANIC.search(self.recent):
+            self.panicked = True
+            self.on_panic()
+        if self.status is not None:
+            return
+        self.waiting += chunk
+        if not self.entered:
+            found = self.ENTERED.search(self.waiting)
+            if not found:
+                return
+            self.entered = True
+            self.waiting = self.waiting[found.end() :]
+        found = self.EXITED.search(self.waiting)
+        if found:
+            self.status = int(found[1])
+            self.release(found.start())
+        else:
+            self.release(self.before_mark())
+
+    def before_mark(self):
+        """How much of `waiting` cannot be the start of the exit message."""
+        start = self.waiting.rfind(self.EXIT_MARK[:1])
+        if start >= 0:
+            tail = self.waiting[start:]
+            if tail.startswith(self.EXIT_MARK) or self.EXIT_MARK.startswith(tail):
+                return start
+        return len(self.waiting)
+
+    def release(self, count):
+        if not self.verbose:
+            self.show(self.waiting[:count])
+        self.waiting = self.waiting[count:]
+
+    def close(self):
+        # Boot messages and all, if the application did not get to exit.
+        if self.status is None:
+            self.release(len(self.waiting))
+
+
+HELLO = """\
+#include <stdio.h>
+
+int main(int argc, char **argv) {
+    printf("hello from a unikernel\\n");
+    for (int i = 1; i < argc; i++)
+        printf("argument %d: %s\\n", i, argv[i]);
+    return 0;
+}
+"""
+
+
+def new(options):
+    directory = Path(options.directory)
+    board = known_board(options.board)
+    if directory.exists() and (not directory.is_dir() or any(directory.iterdir())):
+        raise Error(f"{directory} exists and is not empty")
+    name = directory.absolute().name
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name):
+        raise Error(f"{name!r} cannot name an application")
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "main.c").write_text(HELLO)
+    (directory / "uk.toml").write_text(
+        f"""\
+# What `uk cc` links, and the command that makes it.
+app = "{name}"
+build = "uk-cc -O2 -Wall main.c -o {name}"
+board = "{board}"
+
+[run]
+args = []
+"""
+    )
+    (directory / ".gitignore").write_text(f"/{name}\n/{name}.elf\n")
+    print(f"created {directory}; `uk run` in it builds and boots the program")
+
+
+def main():
+    # A build system's CC=uk-cc.
+    if Path(sys.argv[0]).name == "uk-cc":
+        cc(sys.argv[1:])
+    if sys.argv[1:2] == ["cc"]:
+        cc(sys.argv[2:])
+
+    parser = argparse.ArgumentParser(prog="uk", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True, metavar="command")
+    commands.add_parser("cc", help="the C compiler", add_help=False)
+    parse = commands.add_parser("new", help="start a C project")
+    parse.add_argument("directory")
+    parse.add_argument("--board", default=DEFAULT_BOARD, help=f"{' or '.join(BOARDS)}")
+    for name, text in (("build", "make a bootable image"), ("run", "make the image and boot it on QEMU")):
+        parse = commands.add_parser(name, help=text)
+        parse.add_argument("app", nargs="?", help="what `uk cc` linked (default: uk.toml's)")
+        parse.add_argument("--release", action="store_true", help="build the kernel for size")
+        parse.add_argument("-v", "--verbose", action="store_true", help="show the kernel's build and boot messages")
+        if name == "build":
+            parse.add_argument("-o", "--output", help="the image (default: <app>.elf)")
+            continue
+        parse.add_argument("--root", help="a directory with the files the application finds at /")
+        parse.add_argument("--publish", action="append", metavar="HOST:GUEST", help="forward a TCP port")
+        parse.add_argument("--env", action="append", default=[], metavar="NAME=value")
+        parse.add_argument("--memory", type=int, metavar="MiB")
+        parse.add_argument("--timeout", type=float, metavar="SECONDS", help="stop the image after this long")
+        parse.epilog = "Words after -- are the application's arguments."
+
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    given, arguments = sys.argv[1:], None
+    if given[:1] == ["run"] and "--" in given:
+        split = given.index("--")
+        given, arguments = given[:split], given[split + 1 :]
+    options = parser.parse_args(given)
+    try:
+        if options.command == "run":
+            sys.exit(run(options, arguments))
+        {"new": new, "build": build}[options.command](options)
+    except Error as error:
+        say(f"error: {error}")
+        # `uk run` otherwise exits with the application's status.
+        sys.exit(125 if options.command == "run" else 1)
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except BrokenPipeError:
+        # Nothing is left to flush on the way out.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        sys.exit(141)
+
+
+if __name__ == "__main__":
+    main()

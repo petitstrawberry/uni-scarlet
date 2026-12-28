@@ -42,6 +42,17 @@ cargo scarlet build --project projects/aarch64-qemu-virt-unikernel-httpd --relea
 cargo scarlet run --project projects/aarch64-qemu-virt-unikernel-httpd --release
 ```
 
+## Your own application
+
+[`uk`](cli/README.md) makes an image from a C application without a project
+here:
+
+```sh
+nix develop
+uk new hello && cd hello
+uk run
+```
+
 ## License
 
 [MIT](LICENSE)
