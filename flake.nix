@@ -11,7 +11,7 @@
   # The same toolchain and SDK as the Scarlet revision the projects pin.
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
-    scarlet-rust-toolchain.url = "github:petitstrawberry/scarlet-rust-nix/4fc8f51c28700bcdf99d3e6a9df8efe7345ccef7";
+    scarlet-rust-toolchain.url = "github:petitstrawberry/scarlet-rust-nix/2e7661dd631ff2bad8226f58624d3c85b698569a";
     scarlet-sdk = {
       url = "github:petitstrawberry/scarlet-sdk/ee880da911c53bf572dadeadbe2becd1bc1700d7";
       inputs.nixpkgs.follows = "nixpkgs";

@@ -1,5 +1,22 @@
 {
   "nodes": {
+    "llvm-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1791893839,
+        "narHash": "sha256-RuhzI+js8dfDQIYsTvq3rGdX0s8Z9t7Wao1/YAr88iY=",
+        "owner": "petitstrawberry",
+        "repo": "llvm-project",
+        "rev": "5733bea91affcb26db1f9f4d7459b22c79756c13",
+        "type": "github"
+      },
+      "original": {
+        "owner": "petitstrawberry",
+        "repo": "llvm-project",
+        "rev": "5733bea91affcb26db1f9f4d7459b22c79756c13",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1781607440,
@@ -32,6 +49,13 @@
         "type": "github"
       }
     },
+    "root": {
+      "inputs": {
+        "nixpkgs": "nixpkgs",
+        "scarlet-rust-toolchain": "scarlet-rust-toolchain",
+        "scarlet-sdk": "scarlet-sdk"
+      }
+    },
     "rust-overlay": {
       "inputs": {
         "nixpkgs": [
@@ -53,23 +77,40 @@
         "type": "github"
       }
     },
+    "scarlet-abi-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1791904932,
+        "narHash": "sha256-tnyIaXkyGZorjZ+kMGj7vGuq7q/ezkSwyK0AH5orzsE=",
+        "owner": "petitstrawberry",
+        "repo": "Scarlet",
+        "rev": "c6a831d2120c49e3d68c2839e20374d412afd015",
+        "type": "github"
+      },
+      "original": {
+        "owner": "petitstrawberry",
+        "repo": "Scarlet",
+        "rev": "c6a831d2120c49e3d68c2839e20374d412afd015",
+        "type": "github"
+      }
+    },
     "scarlet-rust-toolchain": {
       "inputs": {
         "nixpkgs": "nixpkgs_2",
         "rust-overlay": "rust-overlay"
       },
       "locked": {
-        "lastModified": 1796128118,
-        "narHash": "sha256-ZaxNEPdA/pjVgatvYmqViFbJG1VGpCtgXQ3ieMmCyio=",
+        "lastModified": 1798187505,
+        "narHash": "sha256-6kdlisMTNOSYW1b0Y8BwcBVCVQ7h6AkE1zQLqmLXvQY=",
         "owner": "petitstrawberry",
         "repo": "scarlet-rust-nix",
-        "rev": "4fc8f51c28700bcdf99d3e6a9df8efe7345ccef7",
+        "rev": "2e7661dd631ff2bad8226f58624d3c85b698569a",
         "type": "github"
       },
       "original": {
         "owner": "petitstrawberry",
         "repo": "scarlet-rust-nix",
-        "rev": "4fc8f51c28700bcdf99d3e6a9df8efe7345ccef7",
+        "rev": "2e7661dd631ff2bad8226f58624d3c85b698569a",
         "type": "github"
       }
     },
@@ -97,47 +138,6 @@
         "repo": "scarlet-sdk",
         "rev": "ee880da911c53bf572dadeadbe2becd1bc1700d7",
         "type": "github"
-      }
-    },
-    "llvm-src": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1791893839,
-        "narHash": "sha256-RuhzI+js8dfDQIYsTvq3rGdX0s8Z9t7Wao1/YAr88iY=",
-        "owner": "petitstrawberry",
-        "repo": "llvm-project",
-        "rev": "5733bea91affcb26db1f9f4d7459b22c79756c13",
-        "type": "github"
-      },
-      "original": {
-        "owner": "petitstrawberry",
-        "repo": "llvm-project",
-        "rev": "5733bea91affcb26db1f9f4d7459b22c79756c13",
-        "type": "github"
-      }
-    },
-    "scarlet-abi-src": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1791904932,
-        "narHash": "sha256-tnyIaXkyGZorjZ+kMGj7vGuq7q/ezkSwyK0AH5orzsE=",
-        "owner": "petitstrawberry",
-        "repo": "Scarlet",
-        "rev": "c6a831d2120c49e3d68c2839e20374d412afd015",
-        "type": "github"
-      },
-      "original": {
-        "owner": "petitstrawberry",
-        "repo": "Scarlet",
-        "rev": "c6a831d2120c49e3d68c2839e20374d412afd015",
-        "type": "github"
-      }
-    },
-    "root": {
-      "inputs": {
-        "nixpkgs": "nixpkgs",
-        "scarlet-rust-toolchain": "scarlet-rust-toolchain",
-        "scarlet-sdk": "scarlet-sdk"
       }
     }
   },
