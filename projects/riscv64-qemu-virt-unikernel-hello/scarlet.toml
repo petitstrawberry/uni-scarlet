@@ -12,7 +12,7 @@ package = "scarlet"
 # the network from what the application links. Turn one on or off in
 # scarlet.local.toml.
 [bsp.kernel]
-source = { git = "https://github.com/petitstrawberry/Scarlet", rev = "34234f869d75064a02282146b8ed59ff303ad18a" }
+source = { git = "https://github.com/petitstrawberry/Scarlet", rev = "216f515853faaff1dae7fc97308ba79b49b8d4b5" }
 features = { linux-boot = true, unikernel = true, abi-linux = true }
 
 [modules]
