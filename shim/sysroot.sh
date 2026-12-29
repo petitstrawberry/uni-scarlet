@@ -47,6 +47,21 @@ done
         __init_array_start __init_array_end __fini_array_start __fini_array_end; do
         echo "$name = 0;"
     done
+    # The RISC-V target has no floating-point registers. The kernel's
+    # compiler_builtins has the helpers and passes values as the application
+    # does.
+    if [ "$arch" = riscv64 ]; then
+        for type in sf df tf; do
+            for name in add sub mul div; do echo "__$name${type}3 = 0;"; done
+            for name in eq ne lt le gt ge unord; do echo "__$name${type}2 = 0;"; done
+            for name in si di ti; do
+                echo "__fix$type$name = 0; __fixuns$type$name = 0;"
+                echo "__float$name$type = 0; __floatun$name$type = 0;"
+            done
+        done
+        for name in sfdf sftf dftf; do echo "__extend${name}2 = 0;"; done
+        for name in dfsf tfsf tfdf; do echo "__trunc${name}2 = 0;"; done
+    fi
 } > "$out/lib/kernel.ld"
 
 for lib in m dl pthread rt crypt util resolv xnet; do
